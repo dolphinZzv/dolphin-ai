@@ -28,7 +28,7 @@ var toolCategories = []category{
 	{Name: "Subscriptions", Match: prefix("subscription_")},
 	{Name: "MCP Services", Match: prefix("mcp_")},
 	{Name: "Agent", Match: func(name string) bool {
-		return name == "request_permission" || name == "emit_event"
+		return name == "request_permission" || name == "emit_event" || name == "suggest"
 	}},
 	{Name: "System", Match: func(name string) bool { return name == "shell" }},
 }
