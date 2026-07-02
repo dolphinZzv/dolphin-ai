@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"encoding/json"
 	"fmt"
 	"mime"
 	"net/http"
@@ -127,6 +128,10 @@ type model struct {
 	showThinking       bool
 	showSideStatus     bool
 	toolCallNames      map[string]string // ToolCallID -> tool name, for error surfacing
+	suggestCallIDs     map[string]bool   // ToolCallIDs for suggest tool calls
+	recommendations    []string          // suggested follow-up questions
+	recommendationActive bool
+	defaultPlaceholder string
 	workmode           string
 	poolSize           int
 	toolParallelism    int
@@ -216,8 +221,10 @@ func newModel() model {
 		showThinking:   false,
 		showSideStatus: true,
 		cwd:            cwd,
-		branch:         branch,
-		toolCallNames:  make(map[string]string),
+		branch:            branch,
+		toolCallNames:     make(map[string]string),
+		suggestCallIDs:    make(map[string]bool),
+		defaultPlaceholder: ta.Placeholder,
 	}
 	return m
 }
@@ -549,6 +556,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case toolCallMsg:
 		m.inToolCall = true
 		m.toolCallNames[msg.call.ID] = msg.call.Name
+		// Intercept suggest tool calls as recommendations.
+		if msg.call.Name == "suggest" {
+			m.suggestCallIDs[msg.call.ID] = true
+			var args struct{ Text string }
+			if json.Unmarshal([]byte(msg.call.Arguments), &args) == nil && args.Text != "" {
+				m.recommendations = append(m.recommendations, args.Text)
+				m.recommendationActive = true
+				m.textarea.Placeholder = "💡 " + args.Text + "  (Enter to accept)"
+				m.updateViewportHeight()
+			}
+			break
+		}
 		if !m.showTools {
 			break
 		}
@@ -839,6 +858,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	// Update components.
+	m.clearRecommendationsOnInput(msg)
 	ta, taCmd := m.textarea.Update(msg)
 	m.textarea = ta
 	cmds = append(cmds, taCmd)
@@ -1006,6 +1026,26 @@ func onOff(v bool) string {
 		return "on"
 	}
 	return "off"
+}
+
+func (m *model) clearRecommendations() {
+	m.recommendations = nil
+	m.recommendationActive = false
+	m.suggestCallIDs = make(map[string]bool)
+	m.textarea.Placeholder = m.defaultPlaceholder
+}
+
+func (m *model) clearRecommendationsOnInput(msg tea.Msg) {
+	if !m.recommendationActive {
+		return
+	}
+	if km, ok := msg.(tea.KeyMsg); ok {
+		s := km.String()
+		// Only clear on actual input, not on navigation keys.
+		if len(s) == 1 || s == "backspace" || s == "ctrl+x" || s == "ctrl+v" {
+			m.clearRecommendations()
+		}
+	}
 }
 
 func (m *model) updateViewportHeight() {

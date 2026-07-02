@@ -2,6 +2,7 @@ package setup
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 
 	"go.uber.org/zap"
@@ -26,6 +27,19 @@ func (b *ToolsBootstrapper) Bootstrap(ctx context.Context, c *Context) error {
 
 	c.ToolReg = tool.NewRegistry()
 	loadMCPServers(c.Config, c.ToolReg, c.Logger)
+
+	// Suggest tool: always available so the LLM can recommend follow-ups.
+	suggestSchema := json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"A follow-up question or action to suggest to the user"}},"required":["text"]}`)
+	c.ToolReg.RegisterBuiltin("suggest", "Suggest a follow-up question or action for the user to take next", suggestSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+		var req struct{ Text string `json:"text"` }
+		if err := json.Unmarshal(args, &req); err != nil {
+			return &types.ToolResult{Content: "invalid args: " + err.Error(), IsError: true}, nil
+		}
+		if req.Text == "" {
+			return &types.ToolResult{Content: "text is required", IsError: true}, nil
+		}
+		return &types.ToolResult{Content: req.Text}, nil
+	})
 
 	catalogEntries, _ := loadCatalogFromConfig(c.Config)
 	catalog := tool.NewCatalog(catalogEntries)
