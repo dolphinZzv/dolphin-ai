@@ -2105,7 +2105,10 @@ func renderSuggestDialog(prompt string, options []string, multi bool, input stri
 			hint += "  " + i18n.T("tui.suggest_hint_toggle")
 		}
 		hint += "  " + i18n.T("tui.suggest_hint_confirm") + "  " + i18n.T("tui.suggest_hint_dismiss") + "  " + i18n.T("tui.suggest_hint_custom")
-		b.WriteString(hintStyle.Render(hint))
+		// Show subtle input line for custom typing.
+		inpLine := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render("> ") + cursor
+		b.WriteString(inpLine + "\n\n")
+		b.WriteString(hintStyle.Render(hint) + "\n")
 	} else {
 		// Input mode.
 		inputStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("40"))
@@ -2114,7 +2117,7 @@ func renderSuggestDialog(prompt string, options []string, multi bool, input stri
 		if len(options) > 0 {
 			hint += "  " + i18n.T("tui.suggest_hint_back_select")
 		}
-		b.WriteString(hintStyle.Render(hint))
+		b.WriteString(hintStyle.Render(hint) + "\n")
 	}
 	return borderStyle.Render(b.String())
 }
