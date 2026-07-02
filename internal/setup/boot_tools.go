@@ -29,6 +29,8 @@ func (b *ToolsBootstrapper) Bootstrap(ctx context.Context, c *Context) error {
 	loadMCPServers(c.Config, c.ToolReg, c.Logger)
 
 	// Suggest tool: always available so the LLM can recommend follow-ups.
+	// The handler blocks until the user responds (TUI), then returns the
+	// user's text as the tool result so the LLM can continue.
 	suggestSchema := json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"A follow-up question or action to suggest to the user"}},"required":["text"]}`)
 	c.ToolReg.RegisterBuiltin("suggest", "Suggest a follow-up question or action for the user to take next", suggestSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 		var req struct{ Text string `json:"text"` }
@@ -37,6 +39,16 @@ func (b *ToolsBootstrapper) Bootstrap(ctx context.Context, c *Context) error {
 		}
 		if req.Text == "" {
 			return &types.ToolResult{Content: "text is required", IsError: true}, nil
+		}
+		if tool.SuggestResponder != nil {
+			ch := make(chan string, 1)
+			tool.SuggestResponder(req.Text, ch)
+			select {
+			case resp := <-ch:
+				return &types.ToolResult{Content: resp}, nil
+			case <-ctx.Done():
+				return &types.ToolResult{Content: "", IsError: true}, nil
+			}
 		}
 		return &types.ToolResult{Content: req.Text}, nil
 	})

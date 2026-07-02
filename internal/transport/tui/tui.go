@@ -199,6 +199,11 @@ func (t *TUI) Start(_ context.Context) error {
 	}
 	m.shutdown = t.cancel
 
+	// Wire suggest responder so the suggest tool blocks for user input.
+	tool.SuggestResponder = func(text string, ch chan string) {
+		t.program.Send(suggestRequestMsg{text: text, ch: ch})
+	}
+
 	t.program = tea.NewProgram(m, tea.WithContext(t.ctx), tea.WithoutSignalHandler())
 
 	// Start the event loop first — Send() blocks until Run() consumes.

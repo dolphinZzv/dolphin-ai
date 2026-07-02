@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"encoding/json"
 	"fmt"
 	"mime"
 	"net/http"
@@ -37,8 +36,12 @@ var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "�
 type (
 	contentMsg     struct{ text string }
 	thinkingMsg    struct{ text string }
-	toolCallMsg    struct{ call types.ToolCall }
-	toolResultMsg  struct{ result types.ToolResult }
+	toolCallMsg       struct{ call types.ToolCall }
+	toolResultMsg     struct{ result types.ToolResult }
+	suggestRequestMsg struct {
+		text string
+		ch   chan string
+	}
 	flushMsg       struct{}
 	queueTickMsg   struct{}
 	setAgentIOMsg  struct{ a *agentio.AgentIO }
@@ -129,6 +132,7 @@ type model struct {
 	showSideStatus     bool
 	toolCallNames      map[string]string // ToolCallID -> tool name, for error surfacing
 	suggestCallIDs     map[string]bool   // ToolCallIDs for suggest tool calls
+	suggestCh          chan string       // response channel for blocking suggest tool
 	recommendations    []string          // suggested follow-up questions
 	recommendationActive bool
 	defaultPlaceholder string
@@ -434,9 +438,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.recommendationActive && m.textarea.Value() == "" && len(m.recommendations) > 0 {
 				text := m.recommendations[0]
 				m.clearRecommendations()
-				return m, func() tea.Msg {
-					return userSubmitMsg{in: userInput{text: text}}
+				if m.suggestCh != nil {
+					m.suggestCh <- text
+					m.suggestCh = nil
 				}
+				return m, tea.Batch(cmds...)
 			}
 			// Slash-command autocomplete. First tab gathers completions
 			// and applies the first match; subsequent tabs cycle.
@@ -561,19 +567,19 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.viewport.GotoBottom()
 
+	case suggestRequestMsg:
+		m.suggestCh = msg.ch
+		m.recommendations = append(m.recommendations, msg.text)
+		m.recommendationActive = true
+		m.textarea.Placeholder = "💡 " + msg.text + "  (Tab to accept)"
+		m.updateViewportHeight()
+
 	case toolCallMsg:
 		m.inToolCall = true
 		m.toolCallNames[msg.call.ID] = msg.call.Name
-		// Intercept suggest tool calls as recommendations.
+		// Track suggest call IDs to suppress viewport display.
 		if msg.call.Name == "suggest" {
 			m.suggestCallIDs[msg.call.ID] = true
-			var args struct{ Text string }
-			if json.Unmarshal([]byte(msg.call.Arguments), &args) == nil && args.Text != "" {
-				m.recommendations = append(m.recommendations, args.Text)
-				m.recommendationActive = true
-				m.textarea.Placeholder = "💡 " + args.Text + "  (Tab to accept)"
-				m.updateViewportHeight()
-			}
 			break
 		}
 		if !m.showTools {
@@ -1040,6 +1046,7 @@ func (m *model) clearRecommendations() {
 	m.recommendations = nil
 	m.recommendationActive = false
 	m.suggestCallIDs = make(map[string]bool)
+	m.suggestCh = nil
 	m.textarea.Placeholder = m.defaultPlaceholder
 }
 
