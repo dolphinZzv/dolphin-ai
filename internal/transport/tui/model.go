@@ -39,8 +39,10 @@ type (
 	toolCallMsg       struct{ call types.ToolCall }
 	toolResultMsg     struct{ result types.ToolResult }
 	suggestRequestMsg struct {
-		text string
-		ch   chan string
+		text    string
+		options []string
+		multi   bool
+		ch      chan string
 	}
 	flushMsg       struct{}
 	queueTickMsg   struct{}
@@ -135,6 +137,10 @@ type model struct {
 	suggestCh          chan string       // response channel for blocking suggest tool
 	suggestPrompt      string            // suggestion text
 	suggestInput       string            // user response in suggest dialog
+	suggestOptions     []string          // choice options (nil/empty=text input)
+	suggestMulti       bool              // true=multi select
+	suggestActive      int               // highlighted option index
+	suggestSelected    map[int]bool      // toggled indices in multi-select mode
 	workmode           string
 	poolSize           int
 	toolParallelism    int
@@ -562,7 +568,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case suggestRequestMsg:
 		m.suggestCh = msg.ch
 		m.suggestPrompt = msg.text
-		m.suggestInput = msg.text
+		m.suggestOptions = msg.options
+		m.suggestMulti = msg.multi
+		m.suggestActive = 0
+		if len(msg.options) > 0 {
+			m.suggestInput = "" // selection mode
+		} else {
+			m.suggestInput = msg.text // input mode
+		}
 		m.updateViewportHeight()
 
 	case toolCallMsg:
@@ -1426,7 +1439,7 @@ func (m model) View() tea.View {
 	}
 
 	if m.suggestCh != nil {
-		dialog := renderSuggestDialog(m.suggestPrompt, m.suggestInput, m.width)
+		dialog := renderSuggestDialog(m.suggestPrompt, m.suggestOptions, m.suggestMulti, m.suggestInput, m.suggestActive, m.suggestSelected, m.width)
 		lines := strings.Split(mainView, "\n")
 		mid := len(lines) / 2
 		dialogLines := strings.Split(dialog, "\n")
@@ -1886,9 +1899,6 @@ func isSessionTipMsg(text string) bool {
 	return false
 }
 
-// messagesToEntries converts persisted session messages back to renderEntry
-// for display in the TUI message viewport. It is used on startup to restore
-// the conversation after a restart.
 func messagesToEntries(msgs []types.Message, showThinking, showTools bool) []renderEntry {
 	var entries []renderEntry
 	for _, msg := range msgs {
@@ -1909,7 +1919,6 @@ func messagesToEntries(msgs []types.Message, showThinking, showTools bool) []ren
 				style = "system"
 			}
 			entries = append(entries, renderEntry{content: text, style: style})
-
 		case types.RoleAssistant:
 			if msg.Thinking != "" && showThinking {
 				entries = append(entries, renderEntry{
@@ -1929,7 +1938,6 @@ func messagesToEntries(msgs []types.Message, showThinking, showTools bool) []ren
 			if text := msg.Text(); text != "" {
 				entries = append(entries, renderEntry{content: text, style: "text"})
 			}
-
 		case types.RoleTool:
 			content := strings.TrimRight(msg.Text(), "\n")
 			if msg.IsError {
@@ -1945,7 +1953,6 @@ func messagesToEntries(msgs []types.Message, showThinking, showTools bool) []ren
 					toolCallID: msg.ToolCallID,
 				})
 			}
-
 		case types.RoleSystem:
 			entries = append(entries, renderEntry{content: msg.Text(), style: "system"})
 		}
@@ -1954,40 +1961,65 @@ func messagesToEntries(msgs []types.Message, showThinking, showTools bool) []ren
 }
 
 func (m model) handleSuggestKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+	hasOptions := len(m.suggestOptions) > 0
+	s := msg.String()
+	switch s {
 	case "enter":
-		resp := strings.TrimSpace(m.suggestInput)
-		if resp == "" {
-			resp = m.suggestPrompt
-		}
+		resp := m.currentSuggestResponse()
 		if m.suggestCh != nil {
 			m.suggestCh <- resp
 		}
-		m.suggestCh = nil
-		m.suggestPrompt = ""
-		m.suggestInput = ""
+		m.clearSuggestState()
 		m.updateViewportHeight()
 		return m, nil
 	case "esc", "ctrl+c":
 		if m.suggestCh != nil {
 			m.suggestCh <- ""
 		}
-		m.suggestCh = nil
-		m.suggestPrompt = ""
-		m.suggestInput = ""
+		m.clearSuggestState()
 		m.updateViewportHeight()
 		return m, nil
-	case "backspace":
-		runes := []rune(m.suggestInput)
-		if len(runes) > 0 {
-			m.suggestInput = string(runes[:len(runes)-1])
+	case "up", "k":
+		if hasOptions && m.suggestActive > 0 {
+			m.suggestActive--
+		}
+		return m, nil
+	case "down", "j":
+		if hasOptions && m.suggestActive < len(m.suggestOptions)-1 {
+			m.suggestActive++
 		}
 		return m, nil
 	case "tab":
 		m.suggestInput = m.suggestPrompt
+		m.suggestSelected = nil
+		return m, nil
+	case "space", " ":
+		if m.suggestMulti && hasOptions {
+			m.suggestInput = ""
+			if m.suggestSelected == nil {
+				m.suggestSelected = make(map[int]bool)
+			}
+			if m.suggestSelected[m.suggestActive] {
+				delete(m.suggestSelected, m.suggestActive)
+			} else {
+				m.suggestSelected[m.suggestActive] = true
+			}
+			return m, nil
+		}
+		m.suggestInput += " "
+		return m, nil
+	case "backspace":
+		if m.suggestInput != "" {
+			runes := []rune(m.suggestInput)
+			m.suggestInput = string(runes[:len(runes)-1])
+		}
 		return m, nil
 	default:
-		s := msg.String()
+		if len(s) == 1 && hasOptions && m.suggestInput == "" {
+			// First character typed in selection mode: enter custom input mode.
+			m.suggestInput = s
+			return m, nil
+		}
 		if len(s) == 1 {
 			m.suggestInput += s
 			return m, nil
@@ -1996,27 +2028,93 @@ func (m model) handleSuggestKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func renderSuggestDialog(prompt, input string, width int) string {
+func (m *model) currentSuggestResponse() string {
+	// Custom text input always takes priority.
+	if m.suggestInput != "" {
+		return strings.TrimSpace(m.suggestInput)
+	}
+	// Selection mode.
+	if len(m.suggestOptions) > 0 {
+		if m.suggestMulti && len(m.suggestSelected) > 0 {
+			var parts []string
+			for i, opt := range m.suggestOptions {
+				if m.suggestSelected[i] {
+					parts = append(parts, opt)
+				}
+			}
+			return strings.Join(parts, ", ")
+		}
+		if m.suggestActive >= 0 && m.suggestActive < len(m.suggestOptions) {
+			return m.suggestOptions[m.suggestActive]
+		}
+	}
+	return m.suggestPrompt
+}
+
+func (m *model) clearSuggestState() {
+	m.suggestCh = nil
+	m.suggestPrompt = ""
+	m.suggestInput = ""
+	m.suggestOptions = nil
+	m.suggestMulti = false
+	m.suggestActive = 0
+	m.suggestSelected = nil
+}
+
+func renderSuggestDialog(prompt string, options []string, multi bool, input string, active int, selected map[int]bool, width int) string {
 	dialogWidth := min(width-4, 60)
+	contentWidth := dialogWidth - 2
 	borderStyle := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(lipgloss.Color("208")).
 		Width(dialogWidth).
 		Padding(0, 1)
-	titleStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("255")).
-		Bold(true)
-	inputStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("40"))
-	cursor := lipgloss.NewStyle().
-		Foreground(adaptiveCursor).
-		Render("▌")
-	hintStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("241"))
+	title := lipgloss.NewStyle().Foreground(lipgloss.Color("255")).Bold(true).Render("Suggest")
+	hintStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
+	cursor := lipgloss.NewStyle().Foreground(adaptiveCursor).Render("▌")
+
 	var b strings.Builder
-	b.WriteString(titleStyle.Render("Suggest") + "\n\n")
-	b.WriteString("> " + inputStyle.Render(input) + cursor)
-	b.WriteString("\n\n")
-	b.WriteString(hintStyle.Render("Enter accept  Tab reset  Esc dismiss"))
+	b.WriteString(title + "\n")
+	if prompt != "" {
+		b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("245")).MaxWidth(contentWidth).Render(prompt) + "\n")
+	}
+	b.WriteString("\n")
+
+	if len(options) > 0 && input == "" {
+		// Selection mode.
+		for i, opt := range options {
+			prefix := "  "
+			isActive := i == active
+			if multi {
+				if selected != nil && selected[i] {
+					prefix = "[✓] "
+				} else {
+					prefix = "[ ] "
+				}
+			}
+			line := prefix + opt
+			if isActive {
+				b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("208")).Width(contentWidth).Render(line) + "\n")
+			} else {
+				b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("252")).Width(contentWidth).Render(line) + "\n")
+			}
+		}
+		b.WriteString("\n")
+		hint := "↑↓ select"
+		if multi {
+			hint += "  Space toggle"
+		}
+		hint += "  Enter confirm  Esc dismiss  (type for custom)"
+		b.WriteString(hintStyle.Render(hint))
+	} else {
+		// Input mode.
+		inputStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("40"))
+		b.WriteString("> " + inputStyle.Render(input) + cursor + "\n\n")
+		hint := "Enter send  Tab reset  Esc dismiss"
+		if len(options) > 0 {
+			hint += "  (Backspace to return to selection)"
+		}
+		b.WriteString(hintStyle.Render(hint))
+	}
 	return borderStyle.Render(b.String())
 }

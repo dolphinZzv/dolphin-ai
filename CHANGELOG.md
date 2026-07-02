@@ -6,7 +6,7 @@ All notable changes to Dolphin will be documented in this file.
 
 - **TUI 主题配置生效 + 渲染优化 + 偏好移除 + Ctrl+C 修复**: 修复 `config.flatten` 不保留中间 map 导致 `tui.theme` 配置无法传递到 `applyTheme` 的 bug。`normalizeColor` 支持颜色名（red/blue 等）到 ANSI 数映射，解决 lipgloss v2 不支持颜色名的问题。移除 `prefs.go` 持久化，`show_thinking`/`show_tools`/`show_side_status` 以 `config.yaml` 为准，避免运行时切换覆盖配置文件。Shift+Tab 键可切换 workmode（default↔yolo），底部状态栏始终显示 mode。Ctrl+C 首次停止任务，再次强制退出，flush 时重置 `quitConfirm`。渲染层统一：`formatThinkingContent`/`formatToolCall`/`formatAttachment`/`capFirst` 收敛重复代码，`renderer.go` 移除硬编码 `\n` 前缀，buffer 层统一管理块间分隔符，tool_call↔tool_result/user_text/response 前加空行分隔。配置 schema 新增 `show_side_status` 项。
 
-- **TUI 推荐建议 — suggest 弹框**: suggest 工具调用后弹出模态对话框，建议文字直接预填输入框，用户可直接编辑，Enter 确认、Esc 取消、Tab 重置为原始建议。`/mcp` 命令 Agent 分类展示 suggest。 新增内置 `suggest` 工具，LLM 调用后阻塞等待用户输入。TUI 显示建议为 placeholder，用户 Tab/Enter 响应后 LLM 继续对话。`/mcp` 命令 Agent 分类展示 suggest。通过 `tool.SuggestResponder` 实现 handler 阻塞 ↔ TUI 响应的桥接。
+- **TUI 推荐建议 — suggest 弹框(支持多选/单选/自定义输入)**: suggest 工具调用后弹出模态对话框，建议文字预填。支持 `options` 选择模式（↑↓ 选、Space 多选勾选、自定义输入）和纯输入模式。Type-to-custom: 选择模式下直接打字切换到自定义输入。，建议文字直接预填输入框，用户可直接编辑，Enter 确认、Esc 取消、Tab 重置为原始建议。`/mcp` 命令 Agent 分类展示 suggest。 新增内置 `suggest` 工具，LLM 调用后阻塞等待用户输入。TUI 显示建议为 placeholder，用户 Tab/Enter 响应后 LLM 继续对话。`/mcp` 命令 Agent 分类展示 suggest。通过 `tool.SuggestResponder` 实现 handler 阻塞 ↔ TUI 响应的桥接。
 
 - **OpenAI 流式 token 计数修复 + Session Inspect diff 优化**: OpenAI 兼容 provider 的流式请求现在发送 `stream_options.include_usage=true`，确保 SSE 流返回 usage 数据。SSE reader 支持解析 `[DONE]` 后拼接的 JSON usage（部分 provider 的特殊格式）。Session Inspect 的 turn diff 改用 LCS 消息对齐，区分未变/变动/新增/删除，变动条目以 raw text side-by-side 展示。
 

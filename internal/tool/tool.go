@@ -52,9 +52,10 @@ func NewRegistry() *Registry {
 }
 
 // SuggestResponder is called by the suggest tool handler to get user feedback.
-// It sends text (the suggestion) and a channel; the caller blocks on the
-// channel and returns its value as the tool result. Set by TUI at startup.
-var SuggestResponder func(text string, ch chan string)
+// It sends text (the suggestion), optional choice options, a multi flag, and a
+// channel; the caller blocks on the channel and returns its value as the
+// tool result. Set by TUI at startup.
+var SuggestResponder func(text string, options []string, multi bool, ch chan string)
 
 // RegisterBuiltin adds a builtin tool.
 func (r *Registry) RegisterBuiltin(name, description string, schema json.RawMessage, handler BuiltinHandler) {

@@ -200,8 +200,8 @@ func (t *TUI) Start(_ context.Context) error {
 	m.shutdown = t.cancel
 
 	// Wire suggest responder so the suggest tool blocks for user input.
-	tool.SuggestResponder = func(text string, ch chan string) {
-		t.program.Send(suggestRequestMsg{text: text, ch: ch})
+	tool.SuggestResponder = func(text string, options []string, multi bool, ch chan string) {
+		t.program.Send(suggestRequestMsg{text: text, options: options, multi: multi, ch: ch})
 	}
 
 	t.program = tea.NewProgram(m, tea.WithContext(t.ctx), tea.WithoutSignalHandler())

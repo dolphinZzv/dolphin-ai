@@ -31,9 +31,14 @@ func (b *ToolsBootstrapper) Bootstrap(ctx context.Context, c *Context) error {
 	// Suggest tool: always available so the LLM can recommend follow-ups.
 	// The handler blocks until the user responds (TUI), then returns the
 	// user's text as the tool result so the LLM can continue.
-	suggestSchema := json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"A follow-up question or action to suggest to the user"}},"required":["text"]}`)
+	// Supports: text input, single select (options), multi select (options+multi).
+	suggestSchema := json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"A follow-up prompt to show the user"},"options":{"type":"array","items":{"type":"string"},"description":"Optional choice options for single/multi select"},"multi":{"type":"boolean","description":"Set true for multi-select mode"}},"required":["text"]}`)
 	c.ToolReg.RegisterBuiltin("suggest", "Suggest a follow-up question or action for the user to take next", suggestSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
-		var req struct{ Text string `json:"text"` }
+		var req struct {
+			Text    string   `json:"text"`
+			Options []string `json:"options"`
+			Multi   bool     `json:"multi"`
+		}
 		if err := json.Unmarshal(args, &req); err != nil {
 			return &types.ToolResult{Content: "invalid args: " + err.Error(), IsError: true}, nil
 		}
@@ -42,7 +47,7 @@ func (b *ToolsBootstrapper) Bootstrap(ctx context.Context, c *Context) error {
 		}
 		if tool.SuggestResponder != nil {
 			ch := make(chan string, 1)
-			tool.SuggestResponder(req.Text, ch)
+			tool.SuggestResponder(req.Text, req.Options, req.Multi, ch)
 			select {
 			case resp := <-ch:
 				return &types.ToolResult{Content: resp}, nil
