@@ -430,6 +430,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(cmds...)
 
 		case "tab":
+			// Accept recommendation if active and textarea is empty.
+			if m.recommendationActive && m.textarea.Value() == "" && len(m.recommendations) > 0 {
+				text := m.recommendations[0]
+				m.clearRecommendations()
+				return m, func() tea.Msg {
+					return userSubmitMsg{in: userInput{text: text}}
+				}
+			}
 			// Slash-command autocomplete. First tab gathers completions
 			// and applies the first match; subsequent tabs cycle.
 			if m.getCompletions == nil {
@@ -563,7 +571,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if json.Unmarshal([]byte(msg.call.Arguments), &args) == nil && args.Text != "" {
 				m.recommendations = append(m.recommendations, args.Text)
 				m.recommendationActive = true
-				m.textarea.Placeholder = "💡 " + args.Text + "  (Enter to accept)"
+				m.textarea.Placeholder = "💡 " + args.Text + "  (Tab to accept)"
 				m.updateViewportHeight()
 			}
 			break
