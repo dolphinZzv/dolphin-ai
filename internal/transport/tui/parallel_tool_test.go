@@ -35,7 +35,7 @@ func TestParallelToolResultsPairByIDs(t *testing.T) {
 
 	out := m.renderedContent
 	plain := ansiRe.ReplaceAllString(out, "")
-	callHeaders := strings.Count(plain, "⏺ shell(")
+	callHeaders := strings.Count(plain, "⏺ Shell(")
 	if callHeaders != 2 {
 		t.Fatalf("expected 2 tool_call headers, got %d\noutput:\n%s", callHeaders, plain)
 	}
@@ -43,8 +43,8 @@ func TestParallelToolResultsPairByIDs(t *testing.T) {
 	// The two "ok" results must each sit directly beneath a call header,
 	// not be grouped together at the end. Verify by checking that between
 	// the two headers there is an "ok" (paired), i.e. pattern header/ok/header/ok.
-	idxA := strings.Index(plain, "⏺ shell(")
-	idxB := strings.Index(plain[idxA+1:], "⏺ shell(")
+	idxA := strings.Index(plain, "⏺ Shell(")
+	idxB := strings.Index(plain[idxA+1:], "⏺ Shell(")
 	if idxB < 0 {
 		t.Fatalf("second header not found\noutput:\n%s", plain)
 	}

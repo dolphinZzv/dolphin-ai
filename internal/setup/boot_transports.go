@@ -294,6 +294,7 @@ func loadTransportConfigs(cfg *config.Config, agentName string) ([]transportConf
 					"model":                 cfg.GetString("llm.use"),
 					"show_tools":            cfg.GetBool("tui.show_tools"),
 					"show_thinking":         cfg.GetBool("tui.show_thinking"),
+					"show_side_status":      cfg.GetBool("tui.show_side_status"),
 					"workmode":              cfg.GetString("agent.workmode"),
 					"pool_size":             cfg.GetInt("agent.pool_size"),
 					"tool_parallelism":      cfg.GetInt("agent.tool_parallelism"),

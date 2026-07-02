@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/viewport"
@@ -63,7 +64,7 @@ type (
 	}
 	clearTipsMsg        struct{}
 	clearQuitConfirmMsg struct{}
-	usageMsg     struct {
+	usageMsg            struct {
 		inputTokens   int
 		outputTokens  int
 		rounds        int
@@ -149,7 +150,6 @@ type model struct {
 	tipsText           string
 	themeConfig        map[string]any // raw tui.theme config (active + themes), for /theme switching
 	setPriority        func()
-	savePrefs          func()
 	shutdown           func() // cancels the TUI context, triggering app shutdown
 	currentMsg         string // user message currently being processed
 	msgStatus          string // "pending", "success", "error"
@@ -265,7 +265,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.showSideStatus = !m.showSideStatus
 					m.updateViewportHeight()
 					m.tipsText = fmt.Sprintf(i18n.T("tui.toggle_sidepanel"), onOff(m.showSideStatus))
-					m.notifyPrefsChanged()
 					break
 				}
 			}
@@ -296,8 +295,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Quit
 			}
 			if m.msgStatus == "pending" {
-				// Interrupt the running turn — same as /session stop.
-				m.quitConfirm = false
+				// First Ctrl+C: interrupt the running turn — same as /session stop.
+				// Second Ctrl+C while still pending: force quit.
+				if m.quitConfirm {
+					if m.shutdown != nil {
+						m.shutdown()
+					}
+					return m, tea.Quit
+				}
+				m.quitConfirm = true
 				m.completions = nil
 				m.completionIdx = 0
 				m.completionPrefix = ""
@@ -407,8 +413,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, textarea.Blink
 
 		case "tab":
-			// Slash-command autocomplete. First tab gathers completions
-			// and applies the first match; subsequent tabs cycle.
+			// Tab cycles workmode when input is empty; otherwise
+			// slash-command autocomplete.
+			if m.textarea.Value() == "" {
+				switch m.workmode {
+				case "yolo":
+					m.workmode = "default"
+				default:
+					m.workmode = "yolo"
+				}
+				m.tipsText = fmt.Sprintf("workmode: %s", m.workmode)
+				return m, tea.Batch(cmds...)
+			}
 			if m.getCompletions == nil {
 				return m, tea.Batch(cmds...)
 			}
@@ -454,21 +470,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.updateViewportHeight()
 				m.showTools = !m.showTools
 				m.tipsText = fmt.Sprintf(i18n.T("tui.toggle_tools"), onOff(m.showTools))
-				m.notifyPrefsChanged()
 				return m, tea.Batch(cmds...)
 			}
 			m.updateViewportHeight()
 			if input == "/thinking" {
 				m.showThinking = !m.showThinking
 				m.tipsText = fmt.Sprintf(i18n.T("tui.toggle_thinking"), onOff(m.showThinking))
-				m.notifyPrefsChanged()
 				m.updateViewportHeight()
 				return m, tea.Batch(cmds...)
 			}
 			if input == "/windows" || input == "/windows status" {
 				m.showSideStatus = !m.showSideStatus
 				m.tipsText = fmt.Sprintf(i18n.T("tui.toggle_sidepanel"), onOff(m.showSideStatus))
-				m.notifyPrefsChanged()
 				return m, tea.Batch(cmds...)
 			}
 			if input == "/theme" || strings.HasPrefix(input, "/theme ") {
@@ -523,13 +536,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.thinking += msg.text
 			n := len(m.messages)
 			if n > 0 && m.messages[n-1].style == "thinking" {
-				m.messages[n-1].content = "✽ " + padThinkingCont(m.thinking)
+				m.messages[n-1].content = formatThinkingContent(m.thinking)
 				m.rebuildViewport()
 			}
 		} else {
 			m.inThinking = true
 			m.thinking = msg.text
-			m.appendEntry(renderEntry{content: "✽ " + padThinkingCont(msg.text), style: "thinking"})
+			m.appendEntry(renderEntry{content: formatThinkingContent(msg.text), style: "thinking"})
 		}
 		m.viewport.GotoBottom()
 
@@ -540,7 +553,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			break
 		}
 		m.appendEntry(renderEntry{
-			content:    fmt.Sprintf("⏺ %s(%s)", msg.call.Name, msg.call.Arguments),
+			content:    formatToolCall(msg.call.Name, msg.call.Arguments),
 			style:      "tool_call",
 			toolCallID: msg.call.ID,
 		})
@@ -579,7 +592,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					name = "tool"
 				}
 				entry := renderEntry{
-					content:    lipgloss.NewStyle().Foreground(adaptiveToolIconError).Render("⏺ " + name + "(...)"),
+					content:    lipgloss.NewStyle().Foreground(adaptiveToolIconError).Render(formatToolCall(name, "...")),
 					style:      "tool_call",
 					toolCallID: msg.result.ToolCallID,
 				}
@@ -628,6 +641,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case flushMsg:
 		m.msgStatus = "success"
+		m.quitConfirm = false
 		// Keep currentMsg visible after completion — the top bar shows the
 		// last-processed message with its result icon (✓/✗). It is replaced
 		// when the next turn starts.
@@ -963,8 +977,28 @@ func (m *model) syncViewport() {
 	m.viewport.SetContent(m.renderedContent)
 }
 
-func padThinkingCont(s string) string {
-	return strings.ReplaceAll(s, "\n", "\n   ")
+func formatThinkingContent(s string) string {
+	s = strings.TrimPrefix(s, "\n")
+	lines := strings.Split(s, "\n")
+	for i := 1; i < len(lines); i++ {
+		if lines[i] != "" {
+			lines[i] = "  " + lines[i]
+		}
+	}
+	return "\n✽ " + strings.Join(lines, "\n")
+}
+
+func capFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	r := []rune(s)
+	r[0] = unicode.ToUpper(r[0])
+	return string(r)
+}
+
+func formatToolCall(name, args string) string {
+	return "⏺ " + capFirst(name) + "(" + args + ")"
 }
 
 func onOff(v bool) string {
@@ -1153,12 +1187,6 @@ func truncateSessionID(id string) string {
 	return id[:8]
 }
 
-func (m *model) notifyPrefsChanged() {
-	if m.savePrefs != nil {
-		m.savePrefs()
-	}
-}
-
 func (m *model) rebuildViewport() {
 	m.fullRebuild()
 	m.syncViewport()
@@ -1269,7 +1297,6 @@ func (m model) View() tea.View {
 		if m.inputTokens > 0 || m.outputTokens > 0 {
 			leftParts = append(leftParts, fmt.Sprintf("in:%d out:%d", m.inputTokens, m.outputTokens))
 		}
-		leftParts = append(leftParts, fmt.Sprintf("tools %s thinking %s", onOff(m.showTools), onOff(m.showThinking)))
 		leftParts = append(leftParts, fmt.Sprintf("temp:%.1f", m.temperature))
 		leftParts = append(leftParts, fmt.Sprintf("pool:%d", m.poolSize))
 	}
@@ -1747,9 +1774,21 @@ func (m *model) handlePaste(msg tea.PasteMsg) tea.Cmd {
 	return cmd
 }
 
+// formatAttachment builds a "📎 <name> [size]" line from a Filename and Path.
+func formatAttachment(fname, path string) string {
+	name := fname
+	if name == "" {
+		name = filepath.Base(path)
+	}
+	size := ""
+	if fi, err := os.Stat(path); err == nil {
+		size = " " + humanSize(fi.Size())
+	}
+	return "📎 " + name + size
+}
+
 // renderUserInput builds the user-message display: the typed text followed by
-// a 📎 line per attachment (placeholder rendering; real in-terminal image
-// rendering via sixel/iTerm2 is future work).
+// a 📎 line per attachment.
 func renderUserInput(in userInput) string {
 	if len(in.parts) == 0 {
 		return in.text
@@ -1757,15 +1796,7 @@ func renderUserInput(in userInput) string {
 	var b strings.Builder
 	b.WriteString(in.text)
 	for _, p := range in.parts {
-		name := p.Filename
-		if name == "" {
-			name = filepath.Base(p.Path)
-		}
-		size := ""
-		if fi, err := os.Stat(p.Path); err == nil {
-			size = " " + humanSize(fi.Size())
-		}
-		b.WriteString("\n📎 " + name + size)
+		b.WriteString("\n" + formatAttachment(p.Filename, p.Path))
 	}
 	return b.String()
 }
@@ -1827,11 +1858,7 @@ func messagesToEntries(msgs []types.Message, showThinking, showTools bool) []ren
 			text := msg.Text()
 			for _, p := range msg.Parts {
 				if p.Type != types.PartText {
-					name := p.Filename
-					if name == "" {
-						name = filepath.Base(p.Path)
-					}
-					text += "\n📎 " + name
+					text += "\n" + formatAttachment(p.Filename, p.Path)
 				}
 			}
 			style := "user_text"
@@ -1844,14 +1871,14 @@ func messagesToEntries(msgs []types.Message, showThinking, showTools bool) []ren
 		case types.RoleAssistant:
 			if msg.Thinking != "" && showThinking {
 				entries = append(entries, renderEntry{
-					content: "✽ " + padThinkingCont(msg.Thinking),
+					content: formatThinkingContent(msg.Thinking),
 					style:   "thinking",
 				})
 			}
 			if len(msg.ToolCalls) > 0 && showTools {
 				for _, tc := range msg.ToolCalls {
 					entries = append(entries, renderEntry{
-						content:    fmt.Sprintf("⏺ %s(%s)", tc.Name, tc.Arguments),
+						content:    "\n" + formatToolCall(tc.Name, tc.Arguments),
 						style:      "tool_call",
 						toolCallID: tc.ID,
 					})

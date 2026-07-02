@@ -3,6 +3,8 @@ package tui
 import (
 	"image/color"
 	"os"
+	"strconv"
+	"strings"
 
 	"charm.land/lipgloss/v2"
 )
@@ -170,12 +172,57 @@ func adaptiveUserTextBgOrDefault(custom color.Color, fallback color.Color) color
 	return fallback
 }
 
+// colorNames maps common color names to their ANSI 4-bit color numbers,
+// because lipgloss.Color() only accepts hex strings and integer strings.
+var colorNames = map[string]string{
+	"black":   "0",
+	"red":     "1",
+	"green":   "2",
+	"yellow":  "3",
+	"blue":    "4",
+	"magenta": "5",
+	"cyan":    "6",
+	"white":   "7",
+
+	"gray":   "8",
+	"grey":   "8",
+	"silver": "8",
+
+	"brightblack":   "8",
+	"brightred":     "9",
+	"brightgreen":   "10",
+	"brightyellow":  "11",
+	"brightblue":    "12",
+	"brightmagenta": "13",
+	"brightcyan":    "14",
+	"brightwhite":   "15",
+}
+
+// normalizeColor converts a named color to its ANSI number string.
+// Hex strings and number strings pass through unchanged; unrecognized
+// strings are returned as-is (lipgloss will treat them as NoColor).
+func normalizeColor(s string) string {
+	if s == "" {
+		return s
+	}
+	if strings.HasPrefix(s, "#") {
+		return s
+	}
+	if _, err := strconv.Atoi(s); err == nil {
+		return s
+	}
+	if ansi, ok := colorNames[strings.ToLower(s)]; ok {
+		return ansi
+	}
+	return s
+}
+
 // resolveColor parses a color string; empty → fallback.
 func resolveColor(s string, fallback color.Color) color.Color {
 	if s == "" {
 		return fallback
 	}
-	return lipgloss.Color(s)
+	return lipgloss.Color(normalizeColor(s))
 }
 
 // resolveBG parses a background color; "", "default", "none" → nil (transparent).
@@ -183,7 +230,7 @@ func resolveBG(s string) color.Color {
 	if s == "" || s == "default" || s == "none" || s == "transparent" {
 		return nil
 	}
-	return lipgloss.Color(s)
+	return lipgloss.Color(normalizeColor(s))
 }
 
 // availableThemes returns the names of all themes the user can switch to:

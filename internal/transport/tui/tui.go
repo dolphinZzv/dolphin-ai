@@ -29,6 +29,10 @@ func init() {
 		if v, ok := cfg["show_thinking"].(bool); ok {
 			showThinking = v
 		}
+		showSideStatus := true
+		if v, ok := cfg["show_side_status"].(bool); ok {
+			showSideStatus = v
+		}
 		workmode, _ := cfg["workmode"].(string)
 		poolSize, _ := cfg["pool_size"].(int)
 		toolParallelism, _ := cfg["tool_parallelism"].(int)
@@ -60,7 +64,7 @@ func init() {
 		if f, ok := cfg["get_completions"].(func(string) []string); ok {
 			getCompletions = f
 		}
-		tui := NewTUI(modelName, showTools, showThinking, workmode, poolSize, toolParallelism, temperature, tempFor, reasoningEffort, reasoningEffortFor, thinking, thinkingFor, compMaxTokens, logger, toolReg)
+		tui := NewTUI(modelName, showTools, showThinking, showSideStatus, workmode, poolSize, toolParallelism, temperature, tempFor, reasoningEffort, reasoningEffortFor, thinking, thinkingFor, compMaxTokens, logger, toolReg)
 		tui.getCompletions = getCompletions
 		if m, ok := cfg["memory"].(memory.Memory); ok {
 			tui.memory = m
@@ -93,6 +97,7 @@ type TUI struct {
 	username           string
 	showTools          bool
 	showThinking       bool
+	showSideStatus     bool
 	workmode           string
 	version            string
 	poolSize           int
@@ -113,7 +118,7 @@ type TUI struct {
 	historyAutoRestore bool
 }
 
-func NewTUI(modelName string, showTools, showThinking bool, workmode string, poolSize, toolParallelism int, temperature float64, tempFor func(string) float64, reasoningEffort string, reasoningEffortFor func(string) string, thinking bool, thinkingFor func(string) bool, compMaxTokens int, logger *zap.Logger, toolReg *tool.Registry) *TUI {
+func NewTUI(modelName string, showTools, showThinking, showSideStatus bool, workmode string, poolSize, toolParallelism int, temperature float64, tempFor func(string) float64, reasoningEffort string, reasoningEffortFor func(string) string, thinking bool, thinkingFor func(string) bool, compMaxTokens int, logger *zap.Logger, toolReg *tool.Registry) *TUI {
 	ctx, cancel := context.WithCancel(context.Background())
 	username := os.Getenv("USER")
 	return &TUI{
@@ -128,6 +133,7 @@ func NewTUI(modelName string, showTools, showThinking bool, workmode string, poo
 		version:            common.Version,
 		showTools:          showTools,
 		showThinking:       showThinking,
+		showSideStatus:     showSideStatus,
 		workmode:           workmode,
 		poolSize:           poolSize,
 		toolParallelism:    toolParallelism,
@@ -164,18 +170,13 @@ func (t *TUI) Capability() transport.Capability {
 
 func (t *TUI) Start(_ context.Context) error {
 	m := newModel()
-	// Load persisted preferences, but config values take priority.
-	if prefs, err := loadPrefs(); err == nil {
-		t.showTools = t.showTools || prefs.ShowTools
-		t.showThinking = t.showThinking || prefs.ShowThinking
-		m.showSideStatus = prefs.ShowSideStatus
-	}
 	m.msgChan = t.msgChan
 	m.username = t.username
 	m.agentName = t.agentName
 	m.modelName = t.modelName
 	m.showTools = t.showTools
 	m.showThinking = t.showThinking
+	m.showSideStatus = t.showSideStatus
 	m.workmode = t.workmode
 	m.poolSize = t.poolSize
 	m.temperature = t.temperature
@@ -197,13 +198,6 @@ func (t *TUI) Start(_ context.Context) error {
 		t.mu.Unlock()
 	}
 	m.shutdown = t.cancel
-	m.savePrefs = func() {
-		_ = savePrefs(tuiPrefs{
-			ShowTools:      m.showTools,
-			ShowThinking:   m.showThinking,
-			ShowSideStatus: m.showSideStatus,
-		})
-	}
 
 	t.program = tea.NewProgram(m, tea.WithContext(t.ctx), tea.WithoutSignalHandler())
 

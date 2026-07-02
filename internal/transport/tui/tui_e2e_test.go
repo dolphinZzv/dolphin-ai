@@ -257,7 +257,7 @@ func TestE2E_ToggleToolsAndThinking(t *testing.T) {
 	sim.stepAll()
 
 	content := sim.m.viewport.View()
-	if !strings.Contains(content, "test_tool") {
+	if !strings.Contains(content, "Test_tool") {
 		t.Error("viewport should contain tool call after toggle")
 	}
 	if !strings.Contains(content, "processing") {

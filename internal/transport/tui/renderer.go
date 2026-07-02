@@ -102,13 +102,13 @@ func renderStyled(e renderEntry) string {
 	case "separator_faint":
 		return styleSeparatorFaint.Render(e.content)
 	case "thinking":
-		return styleThinking.Render("\n" + e.content)
+		return styleThinking.Render(e.content)
 	case "tool_call":
-		return styleToolCall.Render("\n" + e.content)
+		return styleToolCall.Render(e.content)
 	case "tool_result":
-		return styleToolResult.Render("\n" + padLines(e.content, 3))
+		return styleToolResult.Render(padLines(e.content, 2))
 	case "tool_error":
-		return styleToolError.Render("\n" + padLines(e.content, 3))
+		return styleToolError.Render(padLines(e.content, 2))
 	case "system":
 		return styleSystem.Render(e.content)
 	case "user_text":
@@ -134,8 +134,7 @@ func renderStyled(e renderEntry) string {
 			}
 			content = strings.Join(lines, "\n")
 		}
-		// Leading \n is padding between entries — no background.
-		return "\n" + styleUserText.
+		return styleUserText.
 			Background(adaptiveUserTextBg).
 			Render(content)
 	default:
@@ -178,7 +177,7 @@ func renderMarkdown(s string) string {
 	for len(cleaned) > 0 && cleaned[0] == "" {
 		cleaned = cleaned[1:]
 	}
-	joined := padLines(strings.Join(cleaned, "\n"), 1)
+	joined := padLines(strings.Join(cleaned, "\n"), 0)
 	// Apply the theme response background (if set) so the assistant's
 	// reply block sits on a colored field. Foreground is left to glamour.
 	if respBG != nil {

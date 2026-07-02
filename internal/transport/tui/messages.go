@@ -208,6 +208,18 @@ func (b *messageBuffer) renderBlocks(startIdx int) string {
 	var out strings.Builder
 	for i := startIdx; i < len(b.messages); {
 		entry := b.messages[i]
+		if out.Len() > 0 {
+			out.WriteString("\n")
+		}
+		// Extra blank line between tool_call and tool_result.
+		if entry.style == "tool_result" && i > 0 && b.messages[i-1].style == "tool_call" {
+			out.WriteString("\n")
+		}
+		// Extra blank line before user_text and response blocks.
+		if i > 0 && (entry.style == "user_text" ||
+			(entry.style == "text" && b.messages[i-1].style != "text")) {
+			out.WriteString("\n")
+		}
 		if entry.style == "text" {
 			var buf strings.Builder
 			for i < len(b.messages) && b.messages[i].style == "text" {
@@ -217,7 +229,7 @@ func (b *messageBuffer) renderBlocks(startIdx int) string {
 				buf.WriteString(b.messages[i].content)
 				i++
 			}
-			out.WriteString("\n" + renderMarkdown(buf.String()))
+			out.WriteString(renderMarkdown(buf.String()))
 		} else {
 			out.WriteString(renderStyled(entry))
 			i++
@@ -235,8 +247,22 @@ func (b *messageBuffer) computeBlockOffsets(startIdx int, baseOffset int) []int 
 	var offsets []int
 	offset := baseOffset
 	i := startIdx
+	first := true
 	for i < len(b.messages) {
 		offsets = append(offsets, offset)
+		if !first {
+			offset += 1 // "\n" separator between blocks
+			// Extra blank line between tool_call and tool_result.
+			if b.messages[i].style == "tool_result" && i > 0 && b.messages[i-1].style == "tool_call" {
+				offset += 1
+			}
+			// Extra blank line before user_text and response blocks.
+			if i > 0 && (b.messages[i].style == "user_text" ||
+				(b.messages[i].style == "text" && b.messages[i-1].style != "text")) {
+				offset += 1
+			}
+		}
+		first = false
 		if b.messages[i].style == "text" {
 			var buf strings.Builder
 			for i < len(b.messages) && b.messages[i].style == "text" {
@@ -267,6 +293,18 @@ func (b *messageBuffer) fullRebuild() {
 	for i < len(b.messages) {
 		b.blockOffsets = append(b.blockOffsets, out.Len())
 		entry := b.messages[i]
+		if out.Len() > 0 {
+			out.WriteString("\n")
+		}
+		// Extra blank line between tool_call and tool_result.
+		if entry.style == "tool_result" && i > 0 && b.messages[i-1].style == "tool_call" {
+			out.WriteString("\n")
+		}
+		// Extra blank line before user_text and response blocks.
+		if i > 0 && (entry.style == "user_text" ||
+			(entry.style == "text" && b.messages[i-1].style != "text")) {
+			out.WriteString("\n")
+		}
 		if entry.style == "text" {
 			var buf strings.Builder
 			for i < len(b.messages) && b.messages[i].style == "text" {
@@ -276,7 +314,7 @@ func (b *messageBuffer) fullRebuild() {
 				buf.WriteString(b.messages[i].content)
 				i++
 			}
-			out.WriteString("\n" + renderMarkdown(buf.String()))
+			out.WriteString(renderMarkdown(buf.String()))
 		} else {
 			out.WriteString(renderStyled(entry))
 			i++

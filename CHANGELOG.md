@@ -4,6 +4,8 @@ All notable changes to Dolphin will be documented in this file.
 
 ## [Unreleased]
 
+- **TUI 主题配置生效 + 渲染优化 + 偏好移除 + Ctrl+C 修复**: 修复 `config.flatten` 不保留中间 map 导致 `tui.theme` 配置无法传递到 `applyTheme` 的 bug。`normalizeColor` 支持颜色名（red/blue 等）到 ANSI 数映射，解决 lipgloss v2 不支持颜色名的问题。移除 `prefs.go` 持久化，`show_thinking`/`show_tools`/`show_side_status` 以 `config.yaml` 为准，避免运行时切换覆盖配置文件。Tab 键可切换 workmode（default↔yolo），底部状态栏始终显示 mode。Ctrl+C 首次停止任务，再次强制退出，flush 时重置 `quitConfirm`。渲染层统一：`formatThinkingContent`/`formatToolCall`/`formatAttachment`/`capFirst` 收敛重复代码，`renderer.go` 移除硬编码 `\n` 前缀，buffer 层统一管理块间分隔符，tool_call↔tool_result/user_text/response 前加空行分隔。配置 schema 新增 `show_side_status` 项。
+
 - **OpenAI 流式 token 计数修复 + Session Inspect diff 优化**: OpenAI 兼容 provider 的流式请求现在发送 `stream_options.include_usage=true`，确保 SSE 流返回 usage 数据。SSE reader 支持解析 `[DONE]` 后拼接的 JSON usage（部分 provider 的特殊格式）。Session Inspect 的 turn diff 改用 LCS 消息对齐，区分未变/变动/新增/删除，变动条目以 raw text side-by-side 展示。
 
 - **AgentMesh 自注册 + 服务端限流 + Gossip 发现 + `/agents` 命令**: AgentMesh 启动时通过 `Upsert` 将自身注册到 registry，`ListAgents()` 现在包含本地 agent。A2A transport 新增 `TaskRateLimiter` 接口，AgentMesh 对接 `ServerRateLimiter`（per-session/peer/global 三层）实现接收端限流。Gossip 增加 `Enabled` 开关，bootstrapper 在其启用时启动 UDP 发现。`boot_agentmesh.go` 集成 `LifecycleManager` 定期健康检查。新增 `/agents` 命令以 markdown/plain 格式列出 mesh 中所有 agent 的状态、负载、能力和模型。`config.schema.json` 新增完整的 `agents` 配置段和 `remoteAgent` 定义。`command_i18n.go` 新增中英文 `/agents` 相关字符串。
