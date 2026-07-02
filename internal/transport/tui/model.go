@@ -2069,7 +2069,7 @@ func renderSuggestDialog(prompt string, options []string, multi bool, input stri
 		BorderForeground(lipgloss.Color("208")).
 		Width(dialogWidth).
 		Padding(0, 1)
-	title := lipgloss.NewStyle().Foreground(lipgloss.Color("255")).Bold(true).Render("Suggest")
+	title := lipgloss.NewStyle().Foreground(lipgloss.Color("255")).Bold(true).Render(i18n.T("tui.suggest_title"))
 	hintStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
 	cursor := lipgloss.NewStyle().Foreground(adaptiveCursor).Render("▌")
 
@@ -2100,19 +2100,19 @@ func renderSuggestDialog(prompt string, options []string, multi bool, input stri
 			}
 		}
 		b.WriteString("\n")
-		hint := "↑↓ select"
+		hint := i18n.T("tui.suggest_hint_select")
 		if multi {
-			hint += "  Space toggle"
+			hint += "  " + i18n.T("tui.suggest_hint_toggle")
 		}
-		hint += "  Enter confirm  Esc dismiss  (type for custom)"
+		hint += "  " + i18n.T("tui.suggest_hint_confirm") + "  " + i18n.T("tui.suggest_hint_dismiss") + "  " + i18n.T("tui.suggest_hint_custom")
 		b.WriteString(hintStyle.Render(hint))
 	} else {
 		// Input mode.
 		inputStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("40"))
 		b.WriteString("> " + inputStyle.Render(input) + cursor + "\n\n")
-		hint := "Enter send  Tab reset  Esc dismiss"
+		hint := i18n.T("tui.suggest_hint_send") + "  " + i18n.T("tui.suggest_hint_reset") + "  " + i18n.T("tui.suggest_hint_dismiss")
 		if len(options) > 0 {
-			hint += "  (Backspace to return to selection)"
+			hint += "  " + i18n.T("tui.suggest_hint_back_select")
 		}
 		b.WriteString(hintStyle.Render(hint))
 	}
