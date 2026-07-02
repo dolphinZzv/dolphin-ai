@@ -412,19 +412,19 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.tipsText = tip
 			return m, textarea.Blink
 
-		case "tab":
-			// Tab cycles workmode when input is empty; otherwise
-			// slash-command autocomplete.
-			if m.textarea.Value() == "" {
-				switch m.workmode {
-				case "yolo":
-					m.workmode = "default"
-				default:
-					m.workmode = "yolo"
-				}
-				m.tipsText = fmt.Sprintf("workmode: %s", m.workmode)
-				return m, tea.Batch(cmds...)
+		case "shift+tab":
+			switch m.workmode {
+			case "yolo":
+				m.workmode = "default"
+			default:
+				m.workmode = "yolo"
 			}
+			m.tipsText = fmt.Sprintf("workmode: %s", m.workmode)
+			return m, tea.Batch(cmds...)
+
+		case "tab":
+			// Slash-command autocomplete. First tab gathers completions
+			// and applies the first match; subsequent tabs cycle.
 			if m.getCompletions == nil {
 				return m, tea.Batch(cmds...)
 			}
