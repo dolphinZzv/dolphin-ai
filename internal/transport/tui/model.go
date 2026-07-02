@@ -133,9 +133,8 @@ type model struct {
 	toolCallNames      map[string]string // ToolCallID -> tool name, for error surfacing
 	suggestCallIDs     map[string]bool   // ToolCallIDs for suggest tool calls
 	suggestCh          chan string       // response channel for blocking suggest tool
-	recommendations    []string          // suggested follow-up questions
-	recommendationActive bool
-	defaultPlaceholder string
+	suggestPrompt      string            // suggestion text
+	suggestInput       string            // user response in suggest dialog
 	workmode           string
 	poolSize           int
 	toolParallelism    int
@@ -228,7 +227,6 @@ func newModel() model {
 		branch:            branch,
 		toolCallNames:     make(map[string]string),
 		suggestCallIDs:    make(map[string]bool),
-		defaultPlaceholder: ta.Placeholder,
 	}
 	return m
 }
@@ -345,6 +343,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.updateViewportHeight()
 			}
 		}
+		// Suggest dialog is modal: captures keystrokes for user response.
+			if m.suggestCh != nil {
+				return m.handleSuggestKey(msg)
+			}
 		// The permission dialog is modal: it captures every keystroke and
 		// returns early so nothing is typed into the textarea or routed to
 		// the viewport. Only ctrl+c (above) escapes it.
@@ -434,16 +436,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(cmds...)
 
 		case "tab":
-			// Accept recommendation if active and textarea is empty.
-			if m.recommendationActive && m.textarea.Value() == "" && len(m.recommendations) > 0 {
-				text := m.recommendations[0]
-				m.clearRecommendations()
-				if m.suggestCh != nil {
-					m.suggestCh <- text
-					m.suggestCh = nil
-				}
-				return m, tea.Batch(cmds...)
-			}
 			// Slash-command autocomplete. First tab gathers completions
 			// and applies the first match; subsequent tabs cycle.
 			if m.getCompletions == nil {
@@ -569,9 +561,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case suggestRequestMsg:
 		m.suggestCh = msg.ch
-		m.recommendations = append(m.recommendations, msg.text)
-		m.recommendationActive = true
-		m.textarea.Placeholder = "💡 " + msg.text + "  (Tab to accept)"
+		m.suggestPrompt = msg.text
+		m.suggestInput = msg.text
 		m.updateViewportHeight()
 
 	case toolCallMsg:
@@ -872,7 +863,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	// Update components.
-	m.clearRecommendationsOnInput(msg)
 	ta, taCmd := m.textarea.Update(msg)
 	m.textarea = ta
 	cmds = append(cmds, taCmd)
@@ -1040,27 +1030,6 @@ func onOff(v bool) string {
 		return "on"
 	}
 	return "off"
-}
-
-func (m *model) clearRecommendations() {
-	m.recommendations = nil
-	m.recommendationActive = false
-	m.suggestCallIDs = make(map[string]bool)
-	m.suggestCh = nil
-	m.textarea.Placeholder = m.defaultPlaceholder
-}
-
-func (m *model) clearRecommendationsOnInput(msg tea.Msg) {
-	if !m.recommendationActive {
-		return
-	}
-	if km, ok := msg.(tea.KeyMsg); ok {
-		s := km.String()
-		// Only clear on actual input, not on navigation keys.
-		if len(s) == 1 || s == "backspace" || s == "ctrl+x" || s == "ctrl+v" {
-			m.clearRecommendations()
-		}
-	}
 }
 
 func (m *model) updateViewportHeight() {
@@ -1456,6 +1425,24 @@ func (m model) View() tea.View {
 			Render(mainView)
 	}
 
+	if m.suggestCh != nil {
+		dialog := renderSuggestDialog(m.suggestPrompt, m.suggestInput, m.width)
+		lines := strings.Split(mainView, "\n")
+		mid := len(lines) / 2
+		dialogLines := strings.Split(dialog, "\n")
+		leftPad := (m.width - lipgloss.Width(dialog)) / 2
+		if leftPad < 0 {
+			leftPad = 0
+		}
+		pad := strings.Repeat(" ", leftPad)
+		for i, dl := range dialogLines {
+			idx := mid - len(dialogLines)/2 + i
+			if idx >= 0 && idx < len(lines) {
+				lines[idx] = pad + dl
+			}
+		}
+		return newTuiView(strings.Join(lines, "\n"))
+	}
 	if m.permDialog != nil {
 		dialog := renderPermDialog(*m.permDialog, m.width, m.height-2)
 		lines := strings.Split(mainView, "\n")
@@ -1964,4 +1951,72 @@ func messagesToEntries(msgs []types.Message, showThinking, showTools bool) []ren
 		}
 	}
 	return entries
+}
+
+func (m model) handleSuggestKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "enter":
+		resp := strings.TrimSpace(m.suggestInput)
+		if resp == "" {
+			resp = m.suggestPrompt
+		}
+		if m.suggestCh != nil {
+			m.suggestCh <- resp
+		}
+		m.suggestCh = nil
+		m.suggestPrompt = ""
+		m.suggestInput = ""
+		m.updateViewportHeight()
+		return m, nil
+	case "esc", "ctrl+c":
+		if m.suggestCh != nil {
+			m.suggestCh <- ""
+		}
+		m.suggestCh = nil
+		m.suggestPrompt = ""
+		m.suggestInput = ""
+		m.updateViewportHeight()
+		return m, nil
+	case "backspace":
+		runes := []rune(m.suggestInput)
+		if len(runes) > 0 {
+			m.suggestInput = string(runes[:len(runes)-1])
+		}
+		return m, nil
+	case "tab":
+		m.suggestInput = m.suggestPrompt
+		return m, nil
+	default:
+		s := msg.String()
+		if len(s) == 1 {
+			m.suggestInput += s
+			return m, nil
+		}
+	}
+	return m, nil
+}
+
+func renderSuggestDialog(prompt, input string, width int) string {
+	dialogWidth := min(width-4, 60)
+	borderStyle := lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(lipgloss.Color("208")).
+		Width(dialogWidth).
+		Padding(0, 1)
+	titleStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color("255")).
+		Bold(true)
+	inputStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color("40"))
+	cursor := lipgloss.NewStyle().
+		Foreground(adaptiveCursor).
+		Render("▌")
+	hintStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color("241"))
+	var b strings.Builder
+	b.WriteString(titleStyle.Render("Suggest") + "\n\n")
+	b.WriteString("> " + inputStyle.Render(input) + cursor)
+	b.WriteString("\n\n")
+	b.WriteString(hintStyle.Render("Enter accept  Tab reset  Esc dismiss"))
+	return borderStyle.Render(b.String())
 }
