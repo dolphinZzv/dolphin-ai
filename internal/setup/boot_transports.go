@@ -203,26 +203,6 @@ func loadTransportConfigs(cfg *config.Config, agentName string) ([]transportConf
 			})
 		}
 	}
-	if cfg.GetBool("email.enabled") {
-		emailAddr := cfg.GetString("email.address")
-		emailPass := cfg.GetString("email.password")
-		emailKey := cfg.GetString("email.key")
-		if !hasTransportType(tcs, "email") && emailAddr != "" && emailPass != "" {
-			emailCfg := map[string]any{
-				"type":          "email",
-				"agent_name":    agentName,
-				"email_address": emailAddr,
-				"password":      emailPass,
-				"imap_server":   cfg.GetString("email.imap_server"),
-				"imap_port":     cfg.GetString("email.imap_port"),
-				"smtp_server":   cfg.GetString("email.smtp_server"),
-				"smtp_port":     cfg.GetString("email.smtp_port"),
-				"key":           emailKey,
-				"allow_senders": configListOrString(cfg, "email.allow_senders"),
-			}
-			tcs = append(tcs, transportConfig{Type: "email", Config: emailCfg})
-		}
-	}
 	if cfg.GetBool("panda.enabled") {
 		pandaServer := cfg.GetString("panda.server")
 		pandaAccount := cfg.GetString("panda.account")

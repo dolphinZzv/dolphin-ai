@@ -827,7 +827,6 @@ func TestHasTransportType(t *testing.T) {
 	tcs := []transportConfig{
 		{Type: "stdio"},
 		{Type: "dingtalk"},
-		{Type: "email"},
 	}
 
 	t.Run("finds existing type", func(t *testing.T) {
@@ -1019,27 +1018,6 @@ func TestLoadTransportConfigs_dingtalk(t *testing.T) {
 	}
 }
 
-func TestLoadTransportConfigs_email(t *testing.T) {
-	cfg := config.LoadConfigFromMap(map[string]any{
-		"email.enabled":  true,
-		"email.address":  "bot@test.com",
-		"email.password": "secret",
-	})
-	tcs, err := loadTransportConfigs(cfg, "dolphin")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	found := false
-	for _, tc := range tcs {
-		if tc.Type == "email" {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Errorf("expected email transport, got %v", tcs)
-	}
-}
 
 func TestLoadTransportConfigs_wework(t *testing.T) {
 	cfg := config.LoadConfigFromMap(map[string]any{
@@ -1150,21 +1128,6 @@ func TestLoadTransportConfigs_weworkEnvFallback(t *testing.T) {
 	}
 }
 
-func TestLoadTransportConfigs_skipsEmailWithoutPassword(t *testing.T) {
-	cfg := config.LoadConfigFromMap(map[string]any{
-		"email.enabled": true,
-		"email.address": "bot@test.com",
-	})
-	tcs, err := loadTransportConfigs(cfg, "dolphin")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	for _, tc := range tcs {
-		if tc.Type == "email" {
-			t.Fatal("email should not be added without password")
-		}
-	}
-}
 
 // ---------------------------------------------------------------------------
 // loadMCPServers

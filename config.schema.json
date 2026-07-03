@@ -354,20 +354,6 @@
         "history_auto_restore": { "type": "boolean", "default": false, "description": "Auto-restore conversation history from the previous session on TUI startup" }
       }
     },
-    "email": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": { "type": "boolean", "default": false },
-        "address": { "type": "string", "description": "Email address for sending" },
-        "password": { "type": "string" },
-        "imap_server": { "type": "string" },
-        "imap_port": { "type": "string" },
-        "smtp_server": { "type": "string" },
-        "smtp_port": { "type": "string" },
-        "allow_senders": { "type": "array", "items": { "type": "string" } }
-      }
-    },
     "mcp_servers": {
       "type": "array",
       "description": "MCP server configurations",
