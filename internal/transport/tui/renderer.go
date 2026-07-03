@@ -104,9 +104,9 @@ func renderStyled(e renderEntry) string {
 	case "thinking":
 		return styleThinking.Render(e.content)
 	case "tool_call":
-		return styleToolCall.Render(e.content)
+		return styleToolCall.Render(wrapContent(e.content))
 	case "tool_result":
-		return styleToolResult.Render(padLines(e.content, 2))
+		return styleToolResult.Render(padLines(wrapContent(e.content), 2))
 	case "tool_error":
 		return styleToolError.Render(padLines(e.content, 2))
 	case "system":
@@ -204,6 +204,42 @@ func renderSeparator(name string, width int) string {
 	}
 	dashes := strings.Repeat("-", dashCount)
 	return dashes + label + dashes
+}
+
+// wrapContent wraps long lines to fit within viewportWidth.
+func wrapContent(s string) string {
+	if viewportWidth <= 0 {
+		return s
+	}
+	lines := strings.Split(s, "\n")
+	var out []string
+	for _, line := range lines {
+		runes := []rune(line)
+		for lipgloss.Width(string(runes)) > viewportWidth {
+			// Find a natural break point (space, comma, brace) near the width.
+			n := viewportWidth
+			if n > len(runes) {
+				n = len(runes)
+			}
+			cut := n
+			for cut > 0 && runes[cut] != ' ' && runes[cut] != ',' && runes[cut] != '(' {
+				cut--
+			}
+			if cut <= 0 {
+				cut = n
+			}
+			out = append(out, strings.TrimRight(string(runes[:cut]), " "))
+			// Continue with the remainder, trimming leading spaces.
+			for cut < len(runes) && runes[cut] == ' ' {
+				cut++
+			}
+			runes = runes[cut:]
+		}
+		if len(runes) > 0 {
+			out = append(out, string(runes))
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 func padLines(s string, n int) string {
