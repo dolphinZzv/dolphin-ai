@@ -91,6 +91,7 @@ dolphin --config /path/to/config.yaml
 | DeepSeek | Chat / Anthropic | base | 内置 `defaultBaseURL`，开箱即用 |
 | Mimo   | Chat / Responses / Anthropic | base | 内置 `defaultBaseURL`，三协议全通 |
 | LongCat | Chat / Anthropic | base | 内置 `defaultBaseURL` |
+| Qwen   | Chat | base | 通过一级域名 base URL 接入（`maas.aliyuncs.com`）|
 | GLM     | Chat | base | 内置 `defaultBaseURL`，reasoning 消耗较大 token |
 | MiniMax | Chat | base | 内置 `defaultBaseURL` |
 | Kimi    | Chat | base | 内置 `defaultBaseURL` (moonshot) |
