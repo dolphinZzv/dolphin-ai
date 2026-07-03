@@ -1500,6 +1500,9 @@ func (s *MemoryWriteStage) Process(ctx context.Context, state *State) error {
 	if s.writeIdx == 0 {
 		s.writeIdx = len(state.History)
 	}
+	if s.writeIdx > len(state.Messages) {
+		s.writeIdx = len(state.Messages)
+	}
 	for _, msg := range state.Messages[s.writeIdx:] {
 		if err := s.Memory.Write(ctx, state.SessionID, msg); err != nil {
 			return err

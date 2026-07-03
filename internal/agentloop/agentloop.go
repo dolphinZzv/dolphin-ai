@@ -327,7 +327,7 @@ func (a *AgentLoop) processTurn(ctx context.Context, turn *agentio.Turn, composi
 				TurnID:      turn.TurnID,
 				TransportID: turn.TransportID,
 				SessionID:   turn.SessionID,
-				Text:        "Error: " + err.Error(),
+			Error:       err,
 				Done:        true,
 			})
 		}
