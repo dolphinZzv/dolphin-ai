@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	gogit "github.com/go-git/go-git/v5"
@@ -35,6 +36,7 @@ type GitCommit struct {
 type Brain struct {
 	dir  string
 	repo *gogit.Repository
+	mu   sync.Mutex
 }
 
 // New creates a Brain instance. Does not touch the filesystem.
@@ -359,6 +361,8 @@ func (b *Brain) GitLog(ctx context.Context, n int) ([]GitCommit, error) {
 // AutoCommit stages all changes and commits if there are any.
 // msg is used as commit message; if empty, generates one from changed file list.
 func (b *Brain) AutoCommit(ctx context.Context, msg string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if b.repo == nil {
 		return
 	}
@@ -426,6 +430,8 @@ func autoCommitMsg(status gogit.Status) string {
 
 // commitAll stages all files and creates a commit.
 func (b *Brain) commitAll(msg string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if b.repo == nil {
 		return fmt.Errorf("brain: not initialized")
 	}
@@ -450,6 +456,8 @@ func (b *Brain) commitAll(msg string) error {
 
 // commitPath stages a single file and creates a commit.
 func (b *Brain) commitPath(path, msg string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if b.repo == nil {
 		return fmt.Errorf("brain: not initialized")
 	}
