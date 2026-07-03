@@ -10,11 +10,15 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"math/big"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"text/template"
 	"time"
 
 	"github.com/emersion/go-imap/v2"
@@ -157,6 +161,68 @@ func TestBuildMessageMarkdown(t *testing.T) {
 	// Plain text part should still be present
 	if !strings.Contains(msg, "# Title") {
 		t.Error("missing plain text part")
+	}
+}
+
+func TestBuildMessageHTML(t *testing.T) {
+	body := "<h1>Hello</h1><p>World</p>"
+	msg := buildMessage("a@x.com", "b@y.com", "HTML", body, true)
+
+	if strings.Contains(msg, "multipart/alternative") {
+		t.Error("HTML mode should not use multipart/alternative")
+	}
+	if !strings.Contains(msg, "text/html") {
+		t.Error("expected Content-Type: text/html")
+	}
+	if !strings.Contains(msg, "<html><body>") {
+		t.Error("expected <html><body> wrapper")
+	}
+	if !strings.Contains(msg, "<h1>Hello</h1>") {
+		t.Error("expected original HTML preserved")
+	}
+}
+
+func TestBuildMessageHTMLNoWrap(t *testing.T) {
+	body := "<html><head></head><body><p>full</p></body></html>"
+	msg := buildMessage("a@x.com", "b@y.com", "HTML", body, true)
+
+	if !strings.Contains(msg, "<head>") {
+		t.Error("full HTML doc should not be re-wrapped")
+	}
+	if strings.Count(msg, "<html") != 1 {
+		t.Error("should not double-wrap existing HTML doc")
+	}
+}
+
+func TestBuildMessageTemplate(t *testing.T) {
+	dir := t.TempDir()
+	tmplFile := filepath.Join(dir, "notify.tmpl")
+	body := "Hello {{.Name}}, your order #{{.ID}} is ready.\nTotal: ${{.Amount}}"
+	if err := os.WriteFile(tmplFile, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	tc, _ := os.ReadFile(tmplFile)
+	tmpl, _ := template.New("test").Parse(string(tc))
+	var buf strings.Builder
+	var tdata any
+	if err := json.Unmarshal([]byte(`{"Name":"Alice","ID":"42","Amount":99.95}`), &tdata); err != nil {
+		t.Fatal(err)
+	}
+	if err := tmpl.Execute(&buf, tdata); err != nil {
+		t.Fatal(err)
+	}
+	rendered := buf.String()
+
+	msg := buildMessage("a@x.com", "b@y.com", "Order #42", rendered, false)
+	if !strings.Contains(msg, "Hello Alice") {
+		t.Error("expected 'Hello Alice' from template")
+	}
+	if !strings.Contains(msg, "order #42") {
+		t.Error("expected 'order #42' from template")
+	}
+	if !strings.Contains(msg, "$99.95") {
+		t.Error("expected '$99.95' from template")
 	}
 }
 
