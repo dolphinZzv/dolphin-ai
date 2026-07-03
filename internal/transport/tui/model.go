@@ -219,6 +219,7 @@ func newModel() model {
 	viewportWidth = 80
 
 	vp := viewport.New(viewport.WithWidth(80), viewport.WithHeight(20))
+	vp.SoftWrap = true
 	vp.Style = lipgloss.NewStyle()
 	vp.SetContent("")
 
