@@ -214,29 +214,44 @@ func wrapContent(s string) string {
 	lines := strings.Split(s, "\n")
 	var out []string
 	for _, line := range lines {
-		runes := []rune(line)
-		for lipgloss.Width(string(runes)) > viewportWidth {
-			// Find a natural break point (space, comma, brace) near the width.
-			n := viewportWidth
-			if n > len(runes) {
-				n = len(runes)
+		for lipgloss.Width(line) > viewportWidth {
+			runes := []rune(line)
+			cut := len(runes)
+			w := 0
+			lastGood := -1
+			for i, r := range runes {
+				rw := lipgloss.Width(string(r))
+				if w+rw > viewportWidth {
+					cut = i
+					break
+				}
+				w += rw
+				switch r {
+				case ' ', ',', '(':
+					lastGood = i
+				}
 			}
-			cut := n
-			for cut > 0 && runes[cut] != ' ' && runes[cut] != ',' && runes[cut] != '(' {
-				cut--
+			if lastGood > 0 && lastGood < cut {
+				cut = lastGood
 			}
 			if cut <= 0 {
-				cut = n
+				cut = 1
+			}
+			if cut >= len(runes) {
+				cut = len(runes) - 1
+				if cut <= 0 {
+					cut = 1
+				}
 			}
 			out = append(out, strings.TrimRight(string(runes[:cut]), " "))
-			// Continue with the remainder, trimming leading spaces.
-			for cut < len(runes) && runes[cut] == ' ' {
-				cut++
-			}
 			runes = runes[cut:]
+			for len(runes) > 0 && runes[0] == ' ' {
+				runes = runes[1:]
+			}
+			line = string(runes)
 		}
-		if len(runes) > 0 {
-			out = append(out, string(runes))
+		if line != "" {
+			out = append(out, line)
 		}
 	}
 	return strings.Join(out, "\n")
