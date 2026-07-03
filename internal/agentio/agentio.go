@@ -396,8 +396,16 @@ func (a *AgentIO) writeResult(result *TurnResult, transportID string) {
 	}
 
 	if result.Done {
+		if result.Error != nil {
+			if err := tio.Error(context.Background(), result.Error); err != nil {
+				a.logger.Error("OnResult error failed",
+					zap.Error(err),
+					zap.String("transport_id", transportID),
+				)
+			}
+		}
 		if !cap.Streamable {
-			// Chunk mode: flush buffered content as one complete message (no prompt prefix).
+			// Chunk mode: flush buffered content as one complete message.
 			a.bufMu.Lock()
 			buf := a.buffers[transportID]
 			delete(a.buffers, transportID)
@@ -405,14 +413,6 @@ func (a *AgentIO) writeResult(result *TurnResult, transportID string) {
 
 			if buf != "" {
 				if err := tio.Write(context.Background(), buf); err != nil {
-					a.logger.Error("OnResult write failed",
-						zap.Error(err),
-						zap.String("transport_id", transportID),
-					)
-				}
-			}
-			if result.Error != nil && buf == "" {
-				if err := tio.Write(context.Background(), result.Error.Error()); err != nil {
 					a.logger.Error("OnResult write failed",
 						zap.Error(err),
 						zap.String("transport_id", transportID),

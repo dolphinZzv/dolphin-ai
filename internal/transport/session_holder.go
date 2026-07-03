@@ -99,3 +99,7 @@ func (h *SessionHolder) WriteToolCall(_ context.Context, _ types.ToolCall) error
 
 // WriteToolResult is a no-op default. Transports with rich rendering override it.
 func (h *SessionHolder) WriteToolResult(_ context.Context, _ types.ToolResult) error { return nil }
+
+// Error is a no-op default. Transports with dedicated error display
+// (e.g. TUI) override it.
+func (h *SessionHolder) Error(_ context.Context, _ error) error { return nil }

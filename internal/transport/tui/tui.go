@@ -347,6 +347,13 @@ func (t *TUI) WriteToolResult(_ context.Context, result types.ToolResult) error 
 	return nil
 }
 
+func (t *TUI) Error(_ context.Context, err error) error {
+	if t.program != nil {
+		t.program.Send(errorMsg{text: err.Error()})
+	}
+	return nil
+}
+
 func (t *TUI) NotifyModelChange(name string) {
 	if t.program != nil {
 		t.program.Send(modelChangeMsg{name: name})

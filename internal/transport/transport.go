@@ -32,6 +32,9 @@ type IO interface {
 	WriteThinking(ctx context.Context, text string) error
 	WriteToolCall(ctx context.Context, call types.ToolCall) error
 	WriteToolResult(ctx context.Context, result types.ToolResult) error
+	// Error displays a transport-level error. TUI shows it in ErrorView;
+	// other transports fall back to Write.
+	Error(ctx context.Context, err error) error
 }
 
 // Input is what a transport delivers from the user. Text carries the typed

@@ -44,6 +44,7 @@ type (
 		multi   bool
 		ch      chan string
 	}
+	errorMsg struct{ text string }
 	flushMsg       struct{}
 	queueTickMsg   struct{}
 	setAgentIOMsg  struct{ a *agentio.AgentIO }
@@ -113,6 +114,7 @@ type model struct {
 	quitConfirm        bool // set after first ctrl+c when idle; second ctrl+c quits
 	msgChan            chan userInput
 	permCh             chan string
+	errorText          string            // current error for ErrorView
 	attachments        []types.ContentPart // pending attachments for the next submit
 	inputHistory       []string
 	historyPos         int
@@ -721,6 +723,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case mcpCountMsg:
 		m.mcpToolCount = msg.count
 
+	case errorMsg:
+		m.errorText = msg.text
+		m.updateViewportHeight()
+
 	case tipsMsg:
 		m.tipsText = msg.text
 		m.updateViewportHeight()
@@ -775,6 +781,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.permCh = msg.ch
 
 	case userSubmitMsg:
+		m.errorText = ""
 		if m.closeBlock {
 			m.appendEntry(renderEntry{content: strings.Repeat("-", m.width), style: "separator"})
 		}
@@ -795,6 +802,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case prioritySubmitMsg:
+		m.errorText = ""
 		if m.setPriority != nil {
 			m.setPriority()
 		}
@@ -1065,6 +1073,9 @@ func (m *model) updateViewportHeight() {
 	// Attachment preview row — shown between the separator and textarea when
 	// there are pending attachments.
 	if len(m.attachments) > 0 {
+		fixed++
+	}
+	if m.errorText != "" {
 		fixed++
 	}
 	// Tips line — shown between viewport and queue when a tip is active,
@@ -1395,6 +1406,10 @@ func (m model) View() tea.View {
 	fullSep := styleSeparator.Render(strings.Repeat("-", m.width))
 	var elements []string
 	elements = append(elements, topRow)
+	// ErrorView: shown above tips when there is a transport-level error.
+	if m.errorText != "" {
+		elements = append(elements, renderErrorView(m.errorText, m.width))
+	}
 	// Tips banner between viewport and queue — brief notifications for
 	// toggles, copy confirmations, etc. When scrolled up and no other tip
 	// is active, show the jump-back hint here instead of at the top.
@@ -2120,4 +2135,13 @@ func renderSuggestDialog(prompt string, options []string, multi bool, input stri
 		b.WriteString(hintStyle.Render(hint) + "\n")
 	}
 	return borderStyle.Render(b.String())
+}
+
+func renderErrorView(text string, width int) string {
+	return lipgloss.NewStyle().
+		Foreground(lipgloss.Color("203")).
+		Background(lipgloss.Color("52")).
+		Width(width).
+		Padding(0, 1).
+		Render("✗ " + text)
 }

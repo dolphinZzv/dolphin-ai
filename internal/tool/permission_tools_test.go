@@ -173,6 +173,7 @@ func (m *mockPermTransport) Confirm(_ context.Context, _ string) (bool, error) {
 func (m *mockPermTransport) WriteThinking(_ context.Context, _ string) error             { return nil }
 func (m *mockPermTransport) WriteToolCall(_ context.Context, _ types.ToolCall) error     { return nil }
 func (m *mockPermTransport) WriteToolResult(_ context.Context, _ types.ToolResult) error { return nil }
+func (m *mockPermTransport) Error(_ context.Context, _ error) error                      { return nil }
 
 func TestRequestPermissionDenied(t *testing.T) {
 	r := NewRegistry()
