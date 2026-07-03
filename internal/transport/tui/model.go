@@ -2139,8 +2139,8 @@ func renderSuggestDialog(prompt string, options []string, multi bool, input stri
 
 func renderErrorView(text string, width int) string {
 	return lipgloss.NewStyle().
-		Foreground(lipgloss.Color("203")).
-		Background(lipgloss.Color("52")).
+		Foreground(lipgloss.Color("255")).
+		Background(lipgloss.Color("1")).
 		Width(width).
 		Padding(0, 1).
 		Render("✗ " + text)
