@@ -2,9 +2,11 @@ package main
 
 import (
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"net/smtp"
 	"os"
 	"strings"
@@ -122,35 +124,35 @@ func sendMail(cfg *Config, to, subject, body string, asHTML bool) error {
 	return nil
 }
 
+// mimePart holds the content type and body of a MIME part.
+type mimePart struct {
+	contentType string
+	body        string
+}
+
 // buildMessage constructs a MIME message.
-// In HTML mode body is used as-is, wrapped with <html><body> if not already.
-// In markdown mode (default), body is rendered through goldmark and sent as
-// multipart/alternative (text/plain + text/html).
+// HTML mode: single text/html part with Content-Transfer-Encoding: base64
+// for non-ASCII content.
+// Markdown mode: multipart/alternative (text/plain + text/html via goldmark).
 func buildMessage(from, to, subject, body string, asHTML bool) string {
 	var buf strings.Builder
 
 	buf.WriteString("From: " + from + "\r\n")
 	buf.WriteString("To: " + to + "\r\n")
-	buf.WriteString("Subject: " + subject + "\r\n")
+	buf.WriteString("Subject: " + mimeEncodeHeader(subject) + "\r\n")
 
 	if asHTML {
 		if !strings.Contains(body, "<html") {
-			body = "<html><body>\n" + body + "\n</body></html>"
+			body = "<html><body>\r\n" + body + "\r\n</body></html>"
 		}
-		buf.WriteString("MIME-Version: 1.0\r\n")
-		buf.WriteString("Content-Type: text/html; charset=\"UTF-8\"\r\n")
-		buf.WriteString("\r\n")
-		buf.WriteString(body)
+		writeSinglePart(&buf, "text/html", body)
 		return buf.String()
 	}
 
-	// Render markdown to HTML.
+	// Markdown → multipart/alternative.
 	htmlBuf := new(strings.Builder)
 	if err := goldmark.Convert([]byte(body), htmlBuf); err != nil {
-		buf.WriteString("MIME-Version: 1.0\r\n")
-		buf.WriteString("Content-Type: text/plain; charset=\"UTF-8\"\r\n")
-		buf.WriteString("\r\n")
-		buf.WriteString(body)
+		writeSinglePart(&buf, "text/plain", body)
 		return buf.String()
 	}
 
@@ -158,19 +160,74 @@ func buildMessage(from, to, subject, body string, asHTML bool) string {
 	buf.WriteString("MIME-Version: 1.0\r\n")
 	fmt.Fprintf(&buf, "Content-Type: multipart/alternative; boundary=%q\r\n", boundary)
 	buf.WriteString("\r\n")
-	buf.WriteString("--" + boundary + "\r\n")
-	buf.WriteString("Content-Type: text/plain; charset=\"UTF-8\"\r\n")
-	buf.WriteString("\r\n")
-	buf.WriteString(body)
-	buf.WriteString("\r\n")
-	buf.WriteString("--" + boundary + "\r\n")
-	buf.WriteString("Content-Type: text/html; charset=\"UTF-8\"\r\n")
-	buf.WriteString("\r\n")
-	buf.WriteString("<html><body>\n")
-	buf.WriteString(htmlBuf.String())
-	buf.WriteString("\n</body></html>\r\n")
-	buf.WriteString("\r\n")
-	buf.WriteString("--" + boundary + "--\r\n")
 
+	writePart(&buf, boundary, "text/plain", body, false)
+	writePart(&buf, boundary, "text/html", htmlBuf.String(), true)
+
+	buf.WriteString("--" + boundary + "--\r\n")
 	return buf.String()
+}
+
+// writeSinglePart appends a single-part MIME body with appropriate encoding.
+func writeSinglePart(buf *strings.Builder, contentType, body string) {
+	body = normalizeCRLF(body)
+	enc, encoded := encodeBody(body)
+
+	buf.WriteString("MIME-Version: 1.0\r\n")
+	fmt.Fprintf(buf, "Content-Type: %s; charset=\"UTF-8\"\r\n", contentType)
+	if enc != "" {
+		fmt.Fprintf(buf, "Content-Transfer-Encoding: %s\r\n", enc)
+	}
+	buf.WriteString("\r\n")
+	buf.WriteString(encoded)
+}
+
+// writePart appends a multipart MIME sub-part.
+func writePart(buf *strings.Builder, boundary, contentType, body string, isHTML bool) {
+	buf.WriteString("--" + boundary + "\r\n")
+
+	if isHTML {
+		body = "<html><body>\r\n" + body + "\r\n</body></html>"
+	}
+	body = normalizeCRLF(body)
+	enc, encoded := encodeBody(body)
+
+	fmt.Fprintf(buf, "Content-Type: %s; charset=\"UTF-8\"\r\n", contentType)
+	if enc != "" {
+		fmt.Fprintf(buf, "Content-Transfer-Encoding: %s\r\n", enc)
+	}
+	buf.WriteString("\r\n")
+	buf.WriteString(encoded)
+	buf.WriteString("\r\n")
+}
+
+// encodeBody returns (encoding-name, encoded-body). Uses base64 for non-ASCII.
+func encodeBody(s string) (string, string) {
+	if isASCII(s) {
+		return "", s
+	}
+	return "base64", base64.StdEncoding.EncodeToString([]byte(s))
+}
+
+// normalizeCRLF converts all line endings to CRLF.
+func normalizeCRLF(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	return strings.ReplaceAll(s, "\n", "\r\n")
+}
+
+// mimeEncodeHeader encodes a string for use in MIME headers per RFC 2047.
+func mimeEncodeHeader(s string) string {
+	if isASCII(s) {
+		return s
+	}
+	return mime.BEncoding.Encode("UTF-8", s)
+}
+
+func isASCII(s string) bool {
+	for _, r := range s {
+		if r > 127 {
+			return false
+		}
+	}
+	return true
 }
