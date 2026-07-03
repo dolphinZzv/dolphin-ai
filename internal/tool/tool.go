@@ -161,6 +161,42 @@ func (r *Registry) ListActiveSources(ctx context.Context) []SourceInfo {
 	return result
 }
 
+// SourceWithTools bundles a source name with its tool definitions.
+type SourceWithTools struct {
+	Name  string
+	Tools []types.ToolDef
+}
+
+// ListBySource returns builtin tools and a per-source breakdown of
+// external MCP tools.
+func (r *Registry) ListBySource(ctx context.Context) (builtins []types.ToolDef, sources []SourceWithTools, err error) {
+	r.mu.RLock()
+	keys := make([]string, 0, len(r.builtins))
+	for k := range r.builtins {
+		keys = append(keys, k)
+	}
+	srcs := r.sources
+	r.mu.RUnlock()
+
+	sort.Strings(keys)
+	r.mu.RLock()
+	builtins = make([]types.ToolDef, 0, len(keys))
+	for _, k := range keys {
+		builtins = append(builtins, r.builtins[k].def)
+	}
+	r.mu.RUnlock()
+
+	for _, s := range srcs {
+		defs, listErr := s.Executor.List(ctx)
+		if listErr != nil || len(defs) == 0 {
+			continue
+		}
+		sort.Slice(defs, func(i, j int) bool { return defs[i].Name < defs[j].Name })
+		sources = append(sources, SourceWithTools{Name: s.Name, Tools: defs})
+	}
+	return builtins, sources, nil
+}
+
 // List returns all tool definitions from all sources.
 func (r *Registry) List(ctx context.Context) ([]types.ToolDef, error) {
 	r.mu.RLock()

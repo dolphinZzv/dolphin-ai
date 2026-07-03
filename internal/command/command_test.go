@@ -1071,6 +1071,14 @@ func (m *mockMCPSource) EnableSource(name string) error {
 	return fmt.Errorf("not found")
 }
 
+func (m *mockMCPSource) ListBySource(_ context.Context) ([]types.ToolDef, []tool.SourceWithTools, error) {
+	var srcs []tool.SourceWithTools
+	for _, s := range m.sources {
+		srcs = append(srcs, tool.SourceWithTools{Name: s.Name})
+	}
+	return m.defs, srcs, nil
+}
+
 type mockLister struct {
 	models       []llm.ModelConfig
 	errModels    error

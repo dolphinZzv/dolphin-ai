@@ -3,7 +3,6 @@ package command
 import (
 	"context"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -13,33 +12,10 @@ import (
 	"dolphin/internal/types"
 )
 
-type category struct {
-	Name  string
-	Match func(name string) bool
-}
-
-var toolCategories = []category{
-	{Name: "Knowledge", Match: prefix("brain_")},
-	{Name: "Commands", Match: prefix("command_")},
-	{Name: "Scripts", Match: prefix("script_")},
-	{Name: "Skills", Match: prefix("skill_")},
-	{Name: "Sessions", Match: prefix("session_")},
-	{Name: "Scheduled Tasks", Match: prefix("cron_")},
-	{Name: "Subscriptions", Match: prefix("subscription_")},
-	{Name: "MCP Services", Match: prefix("mcp_")},
-	{Name: "Agent", Match: func(name string) bool {
-		return name == "request_permission" || name == "emit_event" || name == "suggest"
-	}},
-	{Name: "System", Match: func(name string) bool { return name == "shell" }},
-}
-
-func prefix(p string) func(string) bool {
-	return func(name string) bool { return strings.HasPrefix(name, p) }
-}
-
 // mcpManager is the subset of tool.Registry that the /mcp command needs.
 type mcpManager interface {
 	List(ctx context.Context) ([]types.ToolDef, error)
+	ListBySource(ctx context.Context) (builtins []types.ToolDef, sources []tool.SourceWithTools, err error)
 	ListActiveSources(ctx context.Context) []tool.SourceInfo
 	DisableSource(name string) error
 	EnableSource(name string) error
@@ -53,84 +29,61 @@ func RegisterMCP(r *Registry, mgr mcpManager) {
 			ctx, cancel := context.WithTimeout(cmd.Context(), 3*time.Second)
 			defer cancel()
 
-			defs, err := mgr.List(ctx)
+			builtins, sources, err := mgr.ListBySource(ctx)
 			if err != nil {
 				return err
 			}
-			if len(defs) == 0 {
+			total := len(builtins)
+			for _, s := range sources {
+				total += len(s.Tools)
+			}
+			if total == 0 {
 				cmd.Println(i18n.T("command.mcp_none"))
 				return nil
 			}
 
-			// Track categorized tools.
-			categorized := make(map[string]bool, len(defs))
-
 			isMarkdown := RenderModeFrom(cmd) == "markdown"
+
+			renderGroup := func(name string, count int, tools []types.ToolDef) {
+				if isMarkdown {
+					cmd.Printf("### %s (%d)\n\n", name, count)
+					for _, t := range tools {
+						cmd.Printf("- **%s**: %s\n", t.Name, t.Description)
+					}
+					cmd.Println()
+				} else {
+					cmd.Printf("\n  [%s] (%d)\n", name, count)
+					for _, t := range tools {
+						cmd.Printf("  %s — %s\n", t.Name, t.Description)
+					}
+				}
+			}
+
 			if isMarkdown {
-				cmd.Print("**" + i18n.T("command.mcp_loaded") + "**\n\n")
+				cmd.Printf("**%s (%d)**\n\n", i18n.T("command.mcp_loaded"), total)
 			} else {
-				cmd.Println(i18n.T("command.mcp_loaded"))
+				cmd.Printf("%s (%d)\n", i18n.T("command.mcp_loaded"), total)
 			}
 
-			for _, cat := range toolCategories {
-				var matched []types.ToolDef
-				for _, d := range defs {
-					if cat.Match(d.Name) {
-						matched = append(matched, d)
-						categorized[d.Name] = true
-					}
-				}
-				if len(matched) == 0 {
-					continue
-				}
-				sort.Slice(matched, func(i, j int) bool {
-					return matched[i].Name < matched[j].Name
-				})
-				if isMarkdown {
-					cmd.Printf("### %s\n\n", cat.Name)
-					for _, t := range matched {
-						cmd.Printf("- **%s**: %s\n", t.Name, t.Description)
-					}
-					cmd.Println()
-				} else {
-					cmd.Printf("\n  [%s]\n", cat.Name)
-					for _, t := range matched {
-						cmd.Printf("  %s — %s\n", t.Name, t.Description)
-					}
-				}
+			// Builtin tools group.
+			if len(builtins) > 0 {
+				renderGroup("builtin", len(builtins), builtins)
 			}
 
-			// Uncategorized tools.
-			var other []types.ToolDef
-			for _, d := range defs {
-				if !categorized[d.Name] {
-					other = append(other, d)
-				}
-			}
-			if len(other) > 0 {
-				sort.Slice(other, func(i, j int) bool {
-					return other[i].Name < other[j].Name
-				})
-				if isMarkdown {
-					cmd.Printf("### %s\n\n", i18n.T("command.mcp_other"))
-					for _, t := range other {
-						cmd.Printf("- **%s**: %s\n", t.Name, t.Description)
-					}
-					cmd.Println()
-				} else {
-					cmd.Printf("\n  [%s]\n", i18n.T("command.mcp_other"))
-					for _, t := range other {
-						cmd.Printf("  %s — %s\n", t.Name, t.Description)
-					}
-				}
+			// External source groups.
+			sort.Slice(sources, func(i, j int) bool {
+				return sources[i].Name < sources[j].Name
+			})
+			for _, src := range sources {
+				renderGroup(src.Name, len(src.Tools), src.Tools)
 			}
 
 			// Show source status.
-			sources := mgr.ListActiveSources(ctx)
-			if len(sources) > 0 {
+			activeSources := mgr.ListActiveSources(ctx)
+			if len(activeSources) > 0 {
 				if isMarkdown {
 					cmd.Printf("### %s\n\n", i18n.T("command.mcp_sources"))
-					for _, s := range sources {
+					for _, s := range activeSources {
 						status := i18n.T("command.mcp_enabled")
 						if !s.Enabled {
 							status = i18n.T("command.mcp_disabled")
@@ -139,7 +92,7 @@ func RegisterMCP(r *Registry, mgr mcpManager) {
 					}
 				} else {
 					cmd.Printf("\n%s\n", i18n.T("command.mcp_sources"))
-					for _, s := range sources {
+					for _, s := range activeSources {
 						status := i18n.T("command.mcp_enabled")
 						if !s.Enabled {
 							status = i18n.T("command.mcp_disabled")

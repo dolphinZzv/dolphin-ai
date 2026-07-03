@@ -137,7 +137,7 @@ func TestRenderMarkdown_MCP(t *testing.T) {
 		RegisterMCP(r, mgrMock)
 
 		output := r.Execute(context.Background(), "mcp", "markdown")
-		So(output, ShouldContainSubstring, "Knowledge")
+		So(output, ShouldContainSubstring, "builtin")
 		So(output, ShouldContainSubstring, "brain_read")
 		So(output, ShouldContainSubstring, "local")
 		So(output, ShouldContainSubstring, "remote")
