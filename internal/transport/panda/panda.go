@@ -703,6 +703,14 @@ func (p *Panda) uploadImage(ctx context.Context, filePath string) (string, error
 	return result.URL, nil
 }
 
+// Error redirects to Write+Flush for non-TUI transports.
+func (p *Panda) Error(_ context.Context, err error) error {
+	if werr := p.Write(context.Background(), err.Error()); werr != nil {
+		return werr
+	}
+	return p.Flush()
+}
+
 func (p *Panda) Flush() error {
 	p.mu.Lock()
 	hasTimeline := p.timelineRootMsgID != 0

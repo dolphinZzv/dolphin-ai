@@ -231,6 +231,14 @@ func (e *Email) Write(ctx context.Context, text string) error {
 	return nil
 }
 
+// Error redirects to Write+Flush for non-TUI transports.
+func (e *Email) Error(_ context.Context, err error) error {
+	if werr := e.Write(context.Background(), err.Error()); werr != nil {
+		return werr
+	}
+	return e.Flush()
+}
+
 // Flush sends the buffered email reply via SMTP.
 func (e *Email) Flush() error {
 	e.mu.Lock()

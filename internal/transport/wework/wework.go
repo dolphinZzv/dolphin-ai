@@ -934,6 +934,11 @@ func stripImageMarkdown(text string) string {
 // Flush is a no-op for WeWork.
 func (w *WeWork) Flush() error { return nil }
 
+// Error redirects to Write for non-TUI transports.
+func (w *WeWork) Error(_ context.Context, err error) error {
+	return w.Write(context.Background(), err.Error())
+}
+
 // Close shuts down the transport.
 func (w *WeWork) Close() error {
 	select {

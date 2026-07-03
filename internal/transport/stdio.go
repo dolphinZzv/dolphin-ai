@@ -194,6 +194,11 @@ func (s *Stdio) Flush() error {
 	return err
 }
 
+// Error redirects to Write for non-TUI transports.
+func (s *Stdio) Error(_ context.Context, err error) error {
+	return s.Write(context.Background(), err.Error())
+}
+
 func (s *Stdio) Close() error {
 	s.cancel()
 	if s.rl != nil {
@@ -334,6 +339,7 @@ func (n *NullTransport) Read(ctx context.Context) (Input, error) {
 
 func (n *NullTransport) Write(ctx context.Context, text string) error { return nil }
 func (n *NullTransport) Flush() error                                 { return nil }
+func (n *NullTransport) Error(_ context.Context, _ error) error       { return nil }
 func (n *NullTransport) Close() error                                 { n.cancel(); return nil }
 func (n *NullTransport) RequestPermission(_ context.Context, _ string) (PermissionResult, error) {
 	return PermissionDenied, nil

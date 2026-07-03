@@ -240,6 +240,11 @@ func (d *DingTalk) Write(ctx context.Context, text string) error {
 
 func (d *DingTalk) Flush() error { return nil }
 
+// Error redirects to Write for non-TUI transports.
+func (d *DingTalk) Error(_ context.Context, err error) error {
+	return d.Write(context.Background(), err.Error())
+}
+
 func (d *DingTalk) Close() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()

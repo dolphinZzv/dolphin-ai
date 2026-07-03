@@ -261,6 +261,11 @@ func (a *A2A) Flush() error {
 	return nil
 }
 
+// Error redirects to Write for non-TUI transports.
+func (a *A2A) Error(_ context.Context, err error) error {
+	return a.Write(context.Background(), err.Error())
+}
+
 func (a *A2A) Close() error {
 	a.mu.Lock()
 	if a.closed {
