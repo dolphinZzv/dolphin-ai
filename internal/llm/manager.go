@@ -94,12 +94,15 @@ func (m *Manager) SetActiveModel(name string) error {
 
 	// Use qualified name (provider/name) if the model list uses it due to
 	// name collisions across providers.
-	qualified := providerName + "/" + name
-	shortName := name
 	hadSlash := false
+	shortName := name
 	if _, after, found := strings.Cut(name, "/"); found {
 		shortName = after
 		hadSlash = true
+	}
+	qualified := name
+	if !hadSlash {
+		qualified = providerName + "/" + name
 	}
 	for _, mc := range m.models {
 		if mc.Name == qualified || mc.Name == shortName {
