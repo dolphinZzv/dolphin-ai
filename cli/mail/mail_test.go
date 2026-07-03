@@ -119,7 +119,7 @@ func TestConfigAddr(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBuildMessagePlain(t *testing.T) {
-	msg := buildMessage("a@x.com", "b@y.com", "Hello", "plain text body")
+	msg := buildMessage("a@x.com", "b@y.com", "Hello", "plain text body", false)
 
 	if !strings.Contains(msg, "From: a@x.com") {
 		t.Error("missing From header")
@@ -140,7 +140,7 @@ func TestBuildMessagePlain(t *testing.T) {
 
 func TestBuildMessageMarkdown(t *testing.T) {
 	body := "# Title\n\n**bold** text"
-	msg := buildMessage("a@x.com", "b@y.com", "MD", body)
+	msg := buildMessage("a@x.com", "b@y.com", "MD", body, false)
 
 	if !strings.Contains(msg, "multipart/alternative") {
 		t.Error("expected multipart/alternative for markdown body")
@@ -161,14 +161,14 @@ func TestBuildMessageMarkdown(t *testing.T) {
 }
 
 func TestBuildMessageEmptySubject(t *testing.T) {
-	msg := buildMessage("a@x.com", "b@y.com", "", "body")
+	msg := buildMessage("a@x.com", "b@y.com", "", "body", false)
 	if !strings.Contains(msg, "Subject: ") {
 		t.Error("missing Subject header")
 	}
 }
 
 func TestBuildMessageCRLF(t *testing.T) {
-	msg := buildMessage("a@x.com", "b@y.com", "Test", "body")
+	msg := buildMessage("a@x.com", "b@y.com", "Test", "body", false)
 	// SMTP requires CRLF line endings — verify first line ends with \r\n.
 	if !strings.HasPrefix(msg, "From:") {
 		t.Error("should start with From:")
@@ -746,7 +746,7 @@ func TestSendMail(t *testing.T) {
 	}
 	defer func() { tlsDialer = oldDialer }()
 
-	err := sendMail(cfg, "recipient@test.com", "Test Subject", "Hello **world**")
+	err := sendMail(cfg, "recipient@test.com", "Test Subject", "Hello **world**", false)
 	if err != nil {
 		t.Fatalf("sendMail: %v", err)
 	}
@@ -770,7 +770,7 @@ func TestSendMailDialError(t *testing.T) {
 	defer func() { tlsDialer = oldDialer }()
 
 	cfg := &Config{SMTPServer: "localhost", SMTPPort: "25", Email: "a@b.com", Password: "p"}
-	err := sendMail(cfg, "to@test.com", "Sub", "body")
+	err := sendMail(cfg, "to@test.com", "Sub", "body", false)
 	if err == nil {
 		t.Fatal("expected dial error")
 	}
@@ -871,7 +871,7 @@ func TestSendMailAuthError(t *testing.T) {
 	}
 	defer func() { tlsDialer = oldDialer }()
 
-	err := sendMail(cfg, "to@test.com", "Sub", "body")
+	err := sendMail(cfg, "to@test.com", "Sub", "body", false)
 	if err == nil {
 		t.Fatal("expected auth error")
 	}
@@ -885,7 +885,7 @@ func TestSendMailAuthError(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBuildMessageHeaders(t *testing.T) {
-	msg := buildMessage("alice@test.com", "bob@test.com", "Hello", "body")
+	msg := buildMessage("alice@test.com", "bob@test.com", "Hello", "body", false)
 	if !strings.Contains(msg, "From: alice@test.com\r\n") {
 		t.Errorf("missing From header")
 	}
@@ -901,7 +901,7 @@ func TestBuildMessageHeaders(t *testing.T) {
 }
 
 func TestBuildMessageMultipartStructure(t *testing.T) {
-	msg := buildMessage("a@b.com", "c@d.com", "S", "hello")
+	msg := buildMessage("a@b.com", "c@d.com", "S", "hello", false)
 	if !strings.Contains(msg, "Content-Type: multipart/alternative;") {
 		t.Errorf("expected multipart/alternative, got: %q", msg)
 	}
@@ -923,7 +923,7 @@ func TestBuildMessageMultipartStructure(t *testing.T) {
 
 func TestBuildMessageMarkdownRendering(t *testing.T) {
 	body := "Hello **world** and *italic*"
-	msg := buildMessage("a@b.com", "c@d.com", "S", body)
+	msg := buildMessage("a@b.com", "c@d.com", "S", body, false)
 	if !strings.Contains(msg, "<strong>world</strong>") {
 		t.Errorf("expected bold HTML, got: %q", msg)
 	}
@@ -938,7 +938,7 @@ func TestBuildMessageMarkdownRendering(t *testing.T) {
 
 func TestBuildMessageCodeBlock(t *testing.T) {
 	body := "```go\nfmt.Println(\"hi\")\n```"
-	msg := buildMessage("a@b.com", "c@d.com", "S", body)
+	msg := buildMessage("a@b.com", "c@d.com", "S", body, false)
 	if !strings.Contains(msg, "<code") {
 		t.Errorf("expected <code> in HTML output")
 	}
@@ -948,7 +948,7 @@ func TestBuildMessageCodeBlock(t *testing.T) {
 }
 
 func TestBuildMessageEmptyBody(t *testing.T) {
-	msg := buildMessage("a@b.com", "c@d.com", "S", "")
+	msg := buildMessage("a@b.com", "c@d.com", "S", "", false)
 	if !strings.Contains(msg, "Content-Type: multipart/alternative;") {
 		t.Errorf("expected multipart even for empty body: %q", msg)
 	}

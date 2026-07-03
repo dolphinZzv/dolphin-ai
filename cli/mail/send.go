@@ -2,11 +2,13 @@ package main
 
 import (
 	"crypto/tls"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/smtp"
 	"os"
 	"strings"
+	"text/template"
 
 	"github.com/spf13/cobra"
 	"github.com/yuin/goldmark"
@@ -15,7 +17,8 @@ import (
 var tlsDialer = tls.Dial
 
 func newSendCmd(cfg *Config) *cobra.Command {
-	var to, subject, bodyFile string
+	var to, subject, bodyFile, tmplFile, dataJSON string
+	var asHTML bool
 
 	cmd := &cobra.Command{
 		Use:   "send",
@@ -29,29 +32,55 @@ func newSendCmd(cfg *Config) *cobra.Command {
 				}
 				body = string(data)
 			}
+
+			// Template mode: render template with data.
+			if tmplFile != "" {
+				tc, err := os.ReadFile(tmplFile)
+				if err != nil {
+					return fmt.Errorf("read template file: %w", err)
+				}
+				var tdata any
+				if dataJSON != "" {
+					if err := json.Unmarshal([]byte(dataJSON), &tdata); err != nil {
+						return fmt.Errorf("parse template data: %w", err)
+					}
+				}
+				tmpl, err := template.New(tmplFile).Parse(string(tc))
+				if err != nil {
+					return fmt.Errorf("parse template: %w", err)
+				}
+				var buf strings.Builder
+				if err := tmpl.Execute(&buf, tdata); err != nil {
+					return fmt.Errorf("render template: %w", err)
+				}
+				body = buf.String()
+			}
+
 			if body == "" {
-				return fmt.Errorf("body is required (provide as argument or via --file)")
+				return fmt.Errorf("body is required (provide as argument, --file, or --template)")
 			}
 			if to == "" {
 				return fmt.Errorf("recipient (--to) is required")
 			}
 
-			return sendMail(cfg, to, subject, body)
+			return sendMail(cfg, to, subject, body, asHTML)
 		},
 	}
 
 	cmd.Flags().StringVar(&to, "to", "", "Recipient email address")
 	cmd.Flags().StringVar(&subject, "subject", "", "Email subject")
 	cmd.Flags().StringVar(&bodyFile, "file", "", "Read body from file")
+	cmd.Flags().StringVar(&tmplFile, "template", "", "Go template file for body")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "JSON data for template rendering")
+	cmd.Flags().BoolVar(&asHTML, "html", false, "Treat body as raw HTML (skip markdown rendering)")
 
 	return cmd
 }
 
-func sendMail(cfg *Config, to, subject, body string) error {
+func sendMail(cfg *Config, to, subject, body string, asHTML bool) error {
 	from := cfg.Email
 
-	// Build MIME message with markdown-to-HTML rendering.
-	msg := buildMessage(from, to, subject, body)
+	msg := buildMessage(from, to, subject, body, asHTML)
 
 	tlsCfg := &tls.Config{ServerName: cfg.SMTPServer}
 	conn, err := tlsDialer("tcp", cfg.SMTPAddr(), tlsCfg)
@@ -93,19 +122,31 @@ func sendMail(cfg *Config, to, subject, body string) error {
 	return nil
 }
 
-// buildMessage constructs a MIME message with markdown body rendered to HTML.
-func buildMessage(from, to, subject, body string) string {
+// buildMessage constructs a MIME message.
+// In HTML mode body is used as-is, wrapped with <html><body> if not already.
+// In markdown mode (default), body is rendered through goldmark and sent as
+// multipart/alternative (text/plain + text/html).
+func buildMessage(from, to, subject, body string, asHTML bool) string {
 	var buf strings.Builder
 
-	// Headers
 	buf.WriteString("From: " + from + "\r\n")
 	buf.WriteString("To: " + to + "\r\n")
 	buf.WriteString("Subject: " + subject + "\r\n")
 
-	// Render markdown to HTML
+	if asHTML {
+		if !strings.Contains(body, "<html") {
+			body = "<html><body>\n" + body + "\n</body></html>"
+		}
+		buf.WriteString("MIME-Version: 1.0\r\n")
+		buf.WriteString("Content-Type: text/html; charset=\"UTF-8\"\r\n")
+		buf.WriteString("\r\n")
+		buf.WriteString(body)
+		return buf.String()
+	}
+
+	// Render markdown to HTML.
 	htmlBuf := new(strings.Builder)
 	if err := goldmark.Convert([]byte(body), htmlBuf); err != nil {
-		// fallback to plain text
 		buf.WriteString("MIME-Version: 1.0\r\n")
 		buf.WriteString("Content-Type: text/plain; charset=\"UTF-8\"\r\n")
 		buf.WriteString("\r\n")
@@ -113,7 +154,6 @@ func buildMessage(from, to, subject, body string) string {
 		return buf.String()
 	}
 
-	// Multipart/alternative
 	boundary := "=_mail_cli_boundary"
 	buf.WriteString("MIME-Version: 1.0\r\n")
 	fmt.Fprintf(&buf, "Content-Type: multipart/alternative; boundary=%q\r\n", boundary)
