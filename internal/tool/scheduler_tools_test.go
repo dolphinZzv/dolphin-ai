@@ -182,7 +182,7 @@ func TestSchedulerList(t *testing.T) {
 	RegisterSchedulerTools(r, sched)
 
 	// Create a task.
-	sched.Create(context.Background(), "list-task", "*/5 * * * *", "echo test")
+	sched.Create(context.Background(), "list-task", "*/5 * * * *", "echo test", "")
 
 	result, err := r.Execute(context.Background(), types.ToolCall{
 		ID: "call-4", Name: "cron_list",
@@ -225,7 +225,7 @@ func TestSchedulerDelete(t *testing.T) {
 	sched := scheduler.New(dir, zap.NewNop(), br)
 	RegisterSchedulerTools(r, sched)
 
-	_, err := sched.Create(context.Background(), "del-task", "0 0 * * *", "echo delete")
+	_, err := sched.Create(context.Background(), "del-task", "0 0 * * *", "echo delete", "")
 	if err != nil {
 		t.Fatal(err)
 	}

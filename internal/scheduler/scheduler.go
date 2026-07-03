@@ -24,6 +24,10 @@ type BrainWriter interface {
 	Write(ctx context.Context, path, summary, content string) error
 }
 
+// InputSender sends conversational input to the agent loop.
+// Set by bootstrapper to wire AgentIO to the scheduler.
+type InputSender func(ctx context.Context, input string)
+
 // Task describes a single scheduled task.
 type Task struct {
 	ID         string     `json:"id"`
@@ -31,7 +35,8 @@ type Task struct {
 	Schedule   string     `json:"schedule,omitempty"` // cron expression (recurring)
 	Delay      string     `json:"delay,omitempty"`    // duration string like "5m", "1h" (one-shot)
 	FireAt     *time.Time `json:"fire_at,omitempty"`  // absolute time for one-shot tasks
-	Command    string     `json:"command"`            // shell command
+	Command    string     `json:"command,omitempty"`   // shell command (ignored if Input is set)
+	Input      string     `json:"input,omitempty"`     // conversational input (sent as a turn)
 	Enabled    bool       `json:"enabled"`
 	CreatedAt  time.Time  `json:"created_at"`
 	LastRunAt  *time.Time `json:"last_run_at,omitempty"`
@@ -62,6 +67,8 @@ type Scheduler struct {
 	tasks   map[string]*Task        // task ID -> task
 	entries map[string]cron.EntryID // task ID -> cron entry
 	timers  map[string]*time.Timer  // task ID -> timer (one-shot delayed tasks)
+
+	sendInput InputSender // optional; when set, tasks with Input will send conversation turns
 }
 
 // New creates a Scheduler. dir is for JSON persistence, brain for markdown output.
@@ -75,6 +82,15 @@ func New(dir string, logger *zap.Logger, brain BrainWriter) *Scheduler {
 		entries: make(map[string]cron.EntryID),
 		timers:  make(map[string]*time.Timer),
 	}
+}
+
+// SetInputSender wires optional conversation-input sending. When set,
+// scheduled tasks with an Input field send it as a turn instead of
+// executing a shell command.
+func (s *Scheduler) SetInputSender(send InputSender) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sendInput = send
 }
 
 // Start loads tasks and starts the cron scheduler.
@@ -118,12 +134,15 @@ func (s *Scheduler) Stop() {
 }
 
 // Create adds a new scheduled task.
-func (s *Scheduler) Create(ctx context.Context, name, schedule, command string) (*Task, error) {
+func (s *Scheduler) Create(ctx context.Context, name, schedule, command, input string) (*Task, error) {
 	if _, err := cron.ParseStandard(schedule); err != nil {
 		return nil, fmt.Errorf("invalid cron schedule %q: %w", schedule, err)
 	}
-	if name == "" || command == "" {
-		return nil, fmt.Errorf("name and command are required")
+	if name == "" {
+		return nil, fmt.Errorf("name is required")
+	}
+	if command == "" && input == "" {
+		return nil, fmt.Errorf("command or input is required")
 	}
 
 	t := &Task{
@@ -131,6 +150,7 @@ func (s *Scheduler) Create(ctx context.Context, name, schedule, command string) 
 		Name:      name,
 		Schedule:  schedule,
 		Command:   command,
+		Input:     input,
 		Enabled:   true,
 		CreatedAt: time.Now(),
 	}
@@ -163,7 +183,7 @@ func (s *Scheduler) List() []*Task {
 }
 
 // ScheduleOnce adds a one-shot delayed task.
-func (s *Scheduler) ScheduleOnce(ctx context.Context, name, delay, command string) (*Task, error) {
+func (s *Scheduler) ScheduleOnce(ctx context.Context, name, delay, command, input string) (*Task, error) {
 	d, err := time.ParseDuration(delay)
 	if err != nil {
 		return nil, fmt.Errorf("invalid delay %q: %w", delay, err)
@@ -171,8 +191,11 @@ func (s *Scheduler) ScheduleOnce(ctx context.Context, name, delay, command strin
 	if d <= 0 {
 		return nil, fmt.Errorf("delay must be positive, got %v", d)
 	}
-	if name == "" || command == "" {
-		return nil, fmt.Errorf("name and command are required")
+	if name == "" {
+		return nil, fmt.Errorf("name is required")
+	}
+	if command == "" && input == "" {
+		return nil, fmt.Errorf("command or input is required")
 	}
 
 	now := time.Now()
@@ -181,6 +204,7 @@ func (s *Scheduler) ScheduleOnce(ctx context.Context, name, delay, command strin
 		Name:      name,
 		Delay:     delay,
 		Command:   command,
+		Input:     input,
 		FireAt:    timePtr(now.Add(d)),
 		Enabled:   true,
 		CreatedAt: now,
@@ -240,12 +264,15 @@ func (s *Scheduler) scheduleDelayedLocked(t *Task) {
 
 // Upsert creates a new task or updates an existing one by name.
 // Returns the task and true if created, false if updated.
-func (s *Scheduler) Upsert(ctx context.Context, name, schedule, command string) (*Task, bool, error) {
+func (s *Scheduler) Upsert(ctx context.Context, name, schedule, command, input string) (*Task, bool, error) {
 	if _, err := cron.ParseStandard(schedule); err != nil {
 		return nil, false, fmt.Errorf("invalid cron schedule %q: %w", schedule, err)
 	}
-	if name == "" || command == "" {
-		return nil, false, fmt.Errorf("name and command are required")
+	if name == "" {
+		return nil, false, fmt.Errorf("name is required")
+	}
+	if command == "" && input == "" {
+		return nil, false, fmt.Errorf("command or input is required")
 	}
 
 	s.mu.Lock()
@@ -350,7 +377,8 @@ func (s *Scheduler) addCronLocked(t *Task) {
 	s.entries[task.ID] = eid
 }
 
-// execute runs the task's command and updates brain + persistence.
+// execute runs the task's command (or sends conversational input) and updates
+// brain + persistence.
 func (s *Scheduler) execute(t *Task) {
 	s.logger.Info("scheduler: executing task", zap.String("name", t.Name))
 
@@ -358,7 +386,25 @@ func (s *Scheduler) execute(t *Task) {
 	defer cancel()
 
 	start := time.Now()
-	stdout, stderr, err := runCmd(ctx, t.Command)
+
+	var stdout, stderr string
+	var err error
+
+	if t.Input != "" {
+		s.mu.Lock()
+		send := s.sendInput
+		s.mu.Unlock()
+		if send == nil {
+			// No AgentIO wired — fall back to shell with echoing the input.
+			t.Command = "echo " + shellEscape(t.Input)
+		} else {
+			send(ctx, t.Input)
+		}
+	}
+	if t.Command != "" {
+		stdout, stderr, err = runCmd(ctx, t.Command)
+	}
+
 	elapsed := time.Since(start)
 
 	s.mu.Lock()
@@ -400,6 +446,10 @@ func (s *Scheduler) execute(t *Task) {
 	if t.Delay != "" {
 		s.deleteTaskLocked(t.ID)
 	}
+}
+
+func shellEscape(s string) string {
+	return `'` + strings.ReplaceAll(s, `'`, `'\''`) + `'`
 }
 
 // deleteTaskLocked removes a task from maps and persistence. Caller must hold s.mu.

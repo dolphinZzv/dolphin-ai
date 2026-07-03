@@ -1093,7 +1093,7 @@ func (m *model) updateViewportHeight() {
 	// Floating bar — the current-message bar and/or a scroll indicator —
 	// shown whenever the viewport is scrolled away from the bottom.
 	if m.currentMsg != "" {
-		fixed += 2
+		fixed += m.currentMsgHeight()
 	}
 	h := m.height - fixed
 	if h < 3 {
@@ -1359,6 +1359,7 @@ func (m model) View() tea.View {
 	if scrolled {
 		viewWidth -= 5
 	}
+	m.viewport.SetWidth(viewWidth)
 	var viewportView string
 	switch { //nolint:gocritic // ifElseChain: three mixed-condition branches read better as if/else.
 	case m.sel.active:
@@ -1366,7 +1367,6 @@ func (m model) View() tea.View {
 	case m.showingWelcome():
 		viewportView = m.renderWelcome()
 	default:
-		m.viewport.SetWidth(viewWidth)
 		viewportView = m.viewport.View()
 	}
 	// Overlay scroll percentage at the bottom-right of the viewport.
@@ -1390,7 +1390,7 @@ func (m model) View() tea.View {
 		// Always show the in-flight message bar at the top when
 		// a turn is processing, so the user never loses sight of
 		// what they asked.
-		viewportElements = append(viewportElements, renderCurrentMsg(m.currentMsg, m.msgStatus, viewWidth))
+		viewportElements = append(viewportElements, renderCurrentMsg(m.currentMsg, m.msgStatus, m.viewportWidth()))
 	}
 	viewportElements = append(viewportElements, viewportView)
 	viewportColumn := lipgloss.JoinVertical(lipgloss.Left, viewportElements...)
@@ -1724,6 +1724,14 @@ func (m model) renderSideStatus() string {
 		Width(contentWidth).
 		Height(contentHeight)
 	return boxStyle.Render(body)
+}
+
+// currentMsgHeight returns the actual number of terminal lines the
+// current-message floating bar will occupy, so updateViewportHeight can
+// reserve exactly the right amount of space instead of guessing +2.
+func (m model) currentMsgHeight() int {
+	viewWidth := m.viewportWidth()
+	return lipgloss.Height(renderCurrentMsg(m.currentMsg, m.msgStatus, viewWidth))
 }
 
 func renderCurrentMsg(msg, status string, width int) string {

@@ -235,7 +235,7 @@ func TestCreate(t *testing.T) {
 
 	t.Run("valid cron task", func(t *testing.T) {
 		s := New(t.TempDir(), logger, brain)
-		task, err := s.Create(context.Background(), "test-task", "*/5 * * * *", "echo hello")
+		task, err := s.Create(context.Background(), "test-task", "*/5 * * * *", "echo hello", "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -260,7 +260,7 @@ func TestCreate(t *testing.T) {
 
 	t.Run("invalid cron schedule", func(t *testing.T) {
 		s := New(t.TempDir(), logger, brain)
-		_, err := s.Create(context.Background(), "bad", "not-a-cron", "echo x")
+		_, err := s.Create(context.Background(), "bad", "not-a-cron", "echo x", "")
 		if err == nil {
 			t.Fatal("expected error for invalid cron")
 		}
@@ -268,7 +268,7 @@ func TestCreate(t *testing.T) {
 
 	t.Run("empty name", func(t *testing.T) {
 		s := New(t.TempDir(), logger, brain)
-		_, err := s.Create(context.Background(), "", "* * * * *", "echo x")
+		_, err := s.Create(context.Background(), "", "* * * * *", "echo x", "")
 		if err == nil {
 			t.Fatal("expected error for empty name")
 		}
@@ -276,7 +276,7 @@ func TestCreate(t *testing.T) {
 
 	t.Run("empty command", func(t *testing.T) {
 		s := New(t.TempDir(), logger, brain)
-		_, err := s.Create(context.Background(), "test", "* * * * *", "")
+		_, err := s.Create(context.Background(), "test", "* * * * *", "", "")
 		if err == nil {
 			t.Fatal("expected error for empty command")
 		}
@@ -288,9 +288,9 @@ func TestList(t *testing.T) {
 
 	t.Run("returns tasks sorted by creation time", func(t *testing.T) {
 		s := New(t.TempDir(), logger, nil)
-		s.Create(context.Background(), "first", "* * * * *", "echo 1")
-		s.Create(context.Background(), "second", "*/5 * * * *", "echo 2")
-		s.Create(context.Background(), "third", "0 */2 * * *", "echo 3")
+		s.Create(context.Background(), "first", "* * * * *", "echo 1", "")
+		s.Create(context.Background(), "second", "*/5 * * * *", "echo 2", "")
+		s.Create(context.Background(), "third", "0 */2 * * *", "echo 3", "")
 
 		tasks := s.List()
 		if len(tasks) != 3 {
@@ -320,7 +320,7 @@ func TestUpsert(t *testing.T) {
 
 	t.Run("creates new task", func(t *testing.T) {
 		s := New(t.TempDir(), logger, brain)
-		task, created, err := s.Upsert(context.Background(), "upsert-task", "*/5 * * * *", "echo upsert")
+		task, created, err := s.Upsert(context.Background(), "upsert-task", "*/5 * * * *", "echo upsert", "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -334,7 +334,7 @@ func TestUpsert(t *testing.T) {
 
 	t.Run("updates existing task by name", func(t *testing.T) {
 		s := New(t.TempDir(), logger, brain)
-		t1, created, err := s.Upsert(context.Background(), "same-name", "0 * * * *", "echo v1")
+		t1, created, err := s.Upsert(context.Background(), "same-name", "0 * * * *", "echo v1", "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -342,7 +342,7 @@ func TestUpsert(t *testing.T) {
 			t.Error("first call should create")
 		}
 
-		t2, created2, err := s.Upsert(context.Background(), "same-name", "*/5 * * * *", "echo v2")
+		t2, created2, err := s.Upsert(context.Background(), "same-name", "*/5 * * * *", "echo v2", "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -367,7 +367,7 @@ func TestUpsert(t *testing.T) {
 
 	t.Run("invalid schedule", func(t *testing.T) {
 		s := New(t.TempDir(), logger, brain)
-		_, _, err := s.Upsert(context.Background(), "bad", "invalid", "echo x")
+		_, _, err := s.Upsert(context.Background(), "bad", "invalid", "echo x", "")
 		if err == nil {
 			t.Fatal("expected error")
 		}
@@ -375,11 +375,11 @@ func TestUpsert(t *testing.T) {
 
 	t.Run("empty name or command", func(t *testing.T) {
 		s := New(t.TempDir(), logger, brain)
-		_, _, err := s.Upsert(context.Background(), "", "* * * * *", "echo")
+		_, _, err := s.Upsert(context.Background(), "", "* * * * *", "echo", "")
 		if err == nil {
 			t.Fatal("expected error for empty name")
 		}
-		_, _, err = s.Upsert(context.Background(), "test", "* * * * *", "")
+		_, _, err = s.Upsert(context.Background(), "test", "* * * * *", "", "")
 		if err == nil {
 			t.Fatal("expected error for empty command")
 		}
@@ -391,7 +391,7 @@ func TestDeleteByName(t *testing.T) {
 
 	t.Run("deletes existing task by name", func(t *testing.T) {
 		s := New(t.TempDir(), logger, nil)
-		task, _ := s.Create(context.Background(), "del-by-name", "* * * * *", "echo x")
+		task, _ := s.Create(context.Background(), "del-by-name", "* * * * *", "echo x", "")
 		err := s.DeleteByName(context.Background(), "del-by-name")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -421,7 +421,7 @@ func TestDelete(t *testing.T) {
 
 	t.Run("deletes existing task", func(t *testing.T) {
 		s := New(t.TempDir(), logger, nil)
-		task, _ := s.Create(context.Background(), "delete-me", "* * * * *", "echo x")
+		task, _ := s.Create(context.Background(), "delete-me", "* * * * *", "echo x", "")
 		err := s.Delete(context.Background(), task.ID)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -449,7 +449,7 @@ func TestScheduleOnce(t *testing.T) {
 
 	t.Run("valid delay", func(t *testing.T) {
 		s := New(t.TempDir(), logger, brain)
-		task, err := s.ScheduleOnce(context.Background(), "delayed-task", "5m", "echo later")
+		task, err := s.ScheduleOnce(context.Background(), "delayed-task", "5m", "echo later", "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -473,7 +473,7 @@ func TestScheduleOnce(t *testing.T) {
 
 	t.Run("invalid delay", func(t *testing.T) {
 		s := New(t.TempDir(), logger, brain)
-		_, err := s.ScheduleOnce(context.Background(), "bad", "not-a-duration", "echo x")
+		_, err := s.ScheduleOnce(context.Background(), "bad", "not-a-duration", "echo x", "")
 		if err == nil {
 			t.Fatal("expected error for invalid delay")
 		}
@@ -481,7 +481,7 @@ func TestScheduleOnce(t *testing.T) {
 
 	t.Run("zero delay", func(t *testing.T) {
 		s := New(t.TempDir(), logger, brain)
-		_, err := s.ScheduleOnce(context.Background(), "zero", "0s", "echo x")
+		_, err := s.ScheduleOnce(context.Background(), "zero", "0s", "echo x", "")
 		if err == nil {
 			t.Fatal("expected error for zero delay")
 		}
@@ -489,7 +489,7 @@ func TestScheduleOnce(t *testing.T) {
 
 	t.Run("negative delay", func(t *testing.T) {
 		s := New(t.TempDir(), logger, brain)
-		_, err := s.ScheduleOnce(context.Background(), "neg", "-1m", "echo x")
+		_, err := s.ScheduleOnce(context.Background(), "neg", "-1m", "echo x", "")
 		if err == nil {
 			t.Fatal("expected error for negative delay")
 		}
@@ -497,7 +497,7 @@ func TestScheduleOnce(t *testing.T) {
 
 	t.Run("empty name", func(t *testing.T) {
 		s := New(t.TempDir(), logger, brain)
-		_, err := s.ScheduleOnce(context.Background(), "", "5m", "echo x")
+		_, err := s.ScheduleOnce(context.Background(), "", "5m", "echo x", "")
 		if err == nil {
 			t.Fatal("expected error for empty name")
 		}
@@ -505,7 +505,7 @@ func TestScheduleOnce(t *testing.T) {
 
 	t.Run("empty command", func(t *testing.T) {
 		s := New(t.TempDir(), logger, brain)
-		_, err := s.ScheduleOnce(context.Background(), "test", "5m", "")
+		_, err := s.ScheduleOnce(context.Background(), "test", "5m", "", "")
 		if err == nil {
 			t.Fatal("expected error for empty command")
 		}
