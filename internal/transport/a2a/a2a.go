@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -189,6 +190,15 @@ func (a *A2A) Start(ctx context.Context) error {
 		return fmt.Errorf("a2a: listen: %w", err)
 	}
 	a.listenAddr = ln.Addr().String()
+
+	// Report the resolved listen address to stdout so the parent
+	// spawner can parse it. The spawner reads the child's stdout
+	// for a JSON line with listen_addr and pid.
+	addrMsg, _ := json.Marshal(struct {
+		ListenAddr string `json:"listen_addr"`
+		PID        int    `json:"pid"`
+	}{a.listenAddr, os.Getpid()})
+	fmt.Fprintln(os.Stdout, string(addrMsg))
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/agent.json", a.handleAgentCard)

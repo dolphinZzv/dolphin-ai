@@ -1,6 +1,7 @@
 package agentmesh
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -146,27 +147,36 @@ func (s *Spawner) Spawn(ctx context.Context, spec AgentSpec) (*AgentHandle, erro
 		return nil, err
 	}
 
-	timeout := spec.Timeout
-	if timeout <= 0 {
-		timeout = 10 * time.Second
+	readTimeout := spec.Timeout
+	if readTimeout <= 0 {
+		readTimeout = 30 * time.Second
 	}
-	rctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
 
-	cmd := exec.CommandContext(rctx, s.binPath, "--config", cfgPath)
+	// The child process must outlive Spawn() — rctx is only for the
+	// readListenAddr deadline. Using exec.CommandContext(rctx) would kill
+	// the child when Spawn returns and rctx is cancelled.
+	cmd := exec.CommandContext(ctx, s.binPath, "--config", cfgPath)
+	cmd.Dir = spec.Workspace // isolate CWD so CLAUDE.md / AGENTS.md won't leak from parent
 	cmd.Env = append(os.Environ(), envSlice(spec.Env)...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, fmt.Errorf("spawner: stdout pipe: %w", err)
 	}
-	cmd.Stderr = os.Stderr
+	var stderrBuf bytes.Buffer
+	cmd.Stderr = &stderrBuf
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("spawner: start: %w", err)
 	}
 
+	rctx, cancel := context.WithTimeout(ctx, readTimeout)
+	defer cancel()
 	listenAddr, err := readListenAddr(stdout, rctx)
 	if err != nil {
 		_ = cmd.Process.Kill()
+		stderr := strings.TrimSpace(stderrBuf.String())
+		if stderr != "" {
+			return nil, fmt.Errorf("spawner: child did not report listen addr: %w\nchild stderr: %s", err, stderr)
+		}
 		return nil, fmt.Errorf("spawner: child did not report listen addr: %w", err)
 	}
 
@@ -206,14 +216,14 @@ func (s *Spawner) Kill(h *AgentHandle) error {
 	if h == nil || h.Cmd == nil || h.Cmd.Process == nil {
 		return nil
 	}
-	_ = h.Cmd.Process.Signal(os.Interrupt)
-	done := make(chan struct{})
-	go func() { _ = h.Cmd.Wait(); close(done) }()
+	// Force-kill the child process tree. exec.CommandContext already sends
+	// a kill signal when the context is done; this ensures cleanup.
+	_ = h.Cmd.Process.Kill()
+	waitCh := make(chan struct{})
+	go func() { _ = h.Cmd.Wait(); close(waitCh) }()
 	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		_ = h.Cmd.Process.Kill()
-		<-done
+	case <-waitCh:
+	case <-time.After(3 * time.Second):
 	}
 	s.mu.Lock()
 	delete(s.spawned, h.ID)
@@ -238,87 +248,138 @@ func (s *Spawner) Spawned() []*AgentHandle {
 // generateConfig writes a child config.yaml derived from the parent config
 // with the spec's overrides applied, and returns its path.
 func (s *Spawner) generateConfig(spec AgentSpec) (string, error) {
-	values := s.cloneParentValues()
+	// Build a nested YAML-friendly config by extracting the LLM provider
+	// sections from the parent, then layering child-specific overrides.
+	// We use nested maps (not flat dot-notation keys) so viper reads them
+	// correctly.
+	cfg := s.buildBaseConfig(spec)
 
-	// ── must override ──
-	values["agent.name"] = spec.Name
-	values["agent.workspace"] = spec.Workspace
-	values["agent.pool_size"] = 1
-	// isolated dirs
-	values["session.dir"] = filepath.Join(spec.Workspace, "sessions")
-	values["log.file"] = filepath.Join(spec.Workspace, "dolphin.log")
-	values["log.compress"] = false
-	// no TUI for spawned children
-	values["tui.enabled"] = false
-	// leaf node: no further delegation/spawn
-	values["agents.enabled"] = false
-	values["agents.spawner.enabled"] = false
-	// random port
-	values["agents.listen_addr"] = ":0"
+	// ── child overrides: disable all transports except A2A ──
+	setNested(cfg, []string{"agent", "name"}, spec.Name)
+	setNested(cfg, []string{"agent", "workspace"}, spec.Workspace)
+	setNested(cfg, []string{"agent", "pool_size"}, 1)
+	setNested(cfg, []string{"session", "dir"}, filepath.Join(spec.Workspace, "sessions"))
+	setNested(cfg, []string{"log", "file"}, filepath.Join(spec.Workspace, "dolphin.log"))
+	setNested(cfg, []string{"log", "compress"}, false)
+	setNested(cfg, []string{"tui", "enabled"}, false)
+	setNested(cfg, []string{"panda", "enabled"}, false)
+	setNested(cfg, []string{"dingtalk", "enabled"}, false)
+	setNested(cfg, []string{"wework", "enabled"}, false)
+	setNested(cfg, []string{"stdio", "enabled"}, false)
+	setNested(cfg, []string{"prometheus", "enabled"}, false)
+	setNested(cfg, []string{"pprof", "enabled"}, false)
+	setNested(cfg, []string{"otel", "enabled"}, false)
+	setNested(cfg, []string{"agents", "enabled"}, true)
+	setNested(cfg, []string{"agents", "spawner", "enabled"}, false)
+	setNested(cfg, []string{"a2a", "enabled"}, true)
+	setNested(cfg, []string{"a2a", "addr"}, "127.0.0.1:0")
+	if _, ok := cfg["a2a"].(map[string]any); !ok {
+		cfg["a2a"] = map[string]any{}
+	}
+	cfg["a2a"].(map[string]any)["name"] = spec.Name
 
 	if spec.Model != "" {
-		values["llm.default_model"] = spec.Model
+		setNested(cfg, []string{"llm", "use"}, spec.Model)
 	}
 	if spec.MaxRounds > 0 {
-		values["agent.max_rounds"] = spec.MaxRounds
-	}
-	if len(spec.AllowedTools) > 0 {
-		values["tool.allowed_tools"] = spec.AllowedTools
-	}
-	if len(spec.DeniedTools) > 0 {
-		// append to existing permission.deny
-		existing, _ := values["permission.deny"].([]any)
-		merged := append([]any{}, existing...)
-		for _, d := range spec.DeniedTools {
-			merged = append(merged, d)
-		}
-		values["permission.deny"] = merged
+		setNested(cfg, []string{"agent", "max_rounds"}, spec.MaxRounds)
 	}
 
-	// Marshal flat dot-notation map to YAML. dolphin's LoadConfig flattens
-	// nested YAML the same way, so flat keys round-trip correctly.
-	data, err := yaml.Marshal(values)
+	// Set workmode to yolo so shell and other tools auto-execute without
+	// interactive permission prompts (A2A transport has no interactive UI).
+	setNested(cfg, []string{"agent", "workmode"}, "yolo")
+
+	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return "", fmt.Errorf("spawner: marshal config: %w", err)
 	}
-	header := fmt.Sprintf("# generated by spawner for %s at %s\n", spec.Name, time.Now().Format(time.RFC3339))
-	cfgPath := filepath.Join(spec.Workspace, "config.yaml")
-	if err := os.WriteFile(cfgPath, []byte(header+string(data)), 0o644); err != nil {
+	cfgPath := filepath.Join(spec.Workspace, "config.json")
+	if err := os.WriteFile(cfgPath, data, 0o644); err != nil {
 		return "", fmt.Errorf("spawner: write config: %w", err)
 	}
 	return cfgPath, nil
 }
 
-// cloneParentValues returns a deep copy of the parent config's values map.
-func (s *Spawner) cloneParentValues() map[string]any {
-	out := map[string]any{}
-	if s.baseCfg == nil {
-		return out
+// buildBaseConfig creates a minimal nested config map, copying only the LLM
+// sections from the parent so the child has the same model credentials.
+func (s *Spawner) buildBaseConfig(spec AgentSpec) map[string]any {
+	cfg := map[string]any{
+		"lang": "zh",
+		"agent": map[string]any{
+			"name":      spec.Name,
+			"workspace": spec.Workspace,
+			"pool_size": 1,
+		},
+		"session": map[string]any{
+			"type": "wal",
+			"dir":  filepath.Join(spec.Workspace, "sessions"),
+		},
+		"log": map[string]any{
+			"level":    "info",
+			"file":     filepath.Join(spec.Workspace, "dolphin.log"),
+			"compress": false,
+		},
+		"tool": map[string]any{
+			"timeout": "30s",
+		},
+		"mcp_servers": s.readParentMCPServers(),
 	}
-	for _, k := range s.baseCfg.Keys() {
-		v := s.baseCfg.Get(k)
-		out[k] = cloneValue(v)
+
+	// Extract the LLM section from the parent YAML config file.
+	if parentLLM := s.readParentLLM(); len(parentLLM) > 0 {
+		cfg["llm"] = parentLLM
 	}
-	return out
+	return cfg
 }
 
-// cloneValue deep-copies slices/maps so child overrides don't mutate parent.
-func cloneValue(v any) any {
-	switch x := v.(type) {
-	case []any:
-		c := make([]any, len(x))
-		for i := range x {
-			c[i] = cloneValue(x[i])
-		}
-		return c
-	case map[string]any:
-		c := make(map[string]any, len(x))
-		for k, val := range x {
-			c[k] = cloneValue(val)
-		}
-		return c
+// readParentMCPServers reads the parent config.yaml and returns the
+// mcp_servers list so the child has the same tools (shell, web_search, etc.).
+func (s *Spawner) readParentMCPServers() []any {
+	data, err := os.ReadFile("config.yaml")
+	if err != nil {
+		return nil
 	}
-	return v
+	var parent map[string]any
+	if err := yaml.Unmarshal(data, &parent); err != nil {
+		return nil
+	}
+	if servers, ok := parent["mcp_servers"].([]any); ok {
+		return servers
+	}
+	return nil
+}
+
+// readParentLLM reads the parent config.yaml and returns the llm: block.
+func (s *Spawner) readParentLLM() map[string]any {
+	data, err := os.ReadFile("config.yaml")
+	if err != nil {
+		return nil
+	}
+	var parent map[string]any
+	if err := yaml.Unmarshal(data, &parent); err != nil {
+		return nil
+	}
+	if llm, ok := parent["llm"].(map[string]any); ok {
+		return llm
+	}
+	return nil
+}
+
+// setNested writes val into m following path segments, creating intermediate
+// maps as needed.
+func setNested(m map[string]any, path []string, val any) {
+	if len(path) == 0 || val == nil {
+		return
+	}
+	for i := 0; i < len(path)-1; i++ {
+		child, ok := m[path[i]].(map[string]any)
+		if !ok {
+			child = map[string]any{}
+			m[path[i]] = child
+		}
+		m = child
+	}
+	m[path[len(path)-1]] = val
 }
 
 // readListenAddr scans the child's stdout for a JSON line reporting its

@@ -4,6 +4,10 @@ All notable changes to Dolphin will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- spawner 子进程配置从 flat YAML 改为嵌套 JSON (config.json)，继承父进程 LLM 和 mcp_servers
+- spawner 子进程 workmode 设为 yolo，自动禁用所有非 A2A transport
+
 ### Fixed
 - 修复 TUI 拖放上传文件后 message 输入框无法输入内容的问题
 
