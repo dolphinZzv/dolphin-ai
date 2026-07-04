@@ -899,65 +899,6 @@ func TestRegisterCommands(t *testing.T) {
 	})
 }
 
-func TestRegisterScripts(t *testing.T) {
-	Convey("RegisterScripts", t, func() {
-		mgr := session.NewManager(t.TempDir())
-		sb := signal.NewBus()
-		r := NewRegistry(mgr, sb)
-		br := brain.New(t.TempDir())
-		br.Init(context.Background())
-		RegisterScripts(r, br)
-
-		Convey("list scripts when none", func() {
-			output := r.Execute(context.Background(), "script", "")
-			So(output, ShouldContainSubstring, "No scripts")
-		})
-
-		Convey("script list subcommand when none", func() {
-			output := r.Execute(context.Background(), "script list", "")
-			So(output, ShouldContainSubstring, "No scripts")
-		})
-
-		Convey("list shows created scripts", func() {
-			brain.WriteScript(context.Background(), br, brain.Script{
-				Name: "greet", Description: "say hello", Enabled: true, Content: "echo hello",
-			})
-			output := r.Execute(context.Background(), "script", "")
-			So(output, ShouldContainSubstring, "greet")
-			So(output, ShouldContainSubstring, "enabled")
-		})
-
-		Convey("show script by name", func() {
-			brain.WriteScript(context.Background(), br, brain.Script{
-				Name: "hello-script", Description: "a script", Enabled: true, Content: "echo hi",
-			})
-			output := r.Execute(context.Background(), "script show hello-script", "")
-			So(output, ShouldContainSubstring, "hello-script")
-			So(output, ShouldContainSubstring, "echo hi")
-		})
-
-		Convey("show script not found", func() {
-			output := r.Execute(context.Background(), "script show nonexistent", "")
-			So(output, ShouldContainSubstring, "not found")
-		})
-
-		Convey("delete script", func() {
-			brain.WriteScript(context.Background(), br, brain.Script{
-				Name: "del-script", Description: "to delete", Enabled: true, Content: "bye",
-			})
-			output := r.Execute(context.Background(), "script delete del-script", "")
-			So(output, ShouldContainSubstring, "deleted")
-
-			_, err := brain.ReadScript(context.Background(), br, "del-script")
-			So(err, ShouldNotBeNil)
-		})
-
-		Convey("delete script error", func() {
-			output := r.Execute(context.Background(), "script delete nonexistent", "")
-			So(output, ShouldContainSubstring, "error")
-		})
-	})
-}
 
 func TestRegisterSubscriptionCmd(t *testing.T) {
 	Convey("RegisterSubscriptionCmd", t, func() {

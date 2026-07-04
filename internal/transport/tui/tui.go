@@ -300,6 +300,8 @@ func (t *TUI) syncSession() {
 		store := t.limiter.Store()
 		msg.hardReqs = limit.ReadHardLimit(cfg, "llm.limit.max_requests")
 		msg.hardTokens = limit.ReadHardLimit(cfg, "llm.limit.max_total_tokens")
+		msg.softReqs = limit.ReadSoftLimit(cfg, "llm.limit.max_requests")
+		msg.softTokens = limit.ReadSoftLimit(cfg, "llm.limit.max_total_tokens")
 		msg.reqs, _ = store.Get("llm.requests")
 		msg.tokens, _ = store.Get("llm.total_tokens")
 	}

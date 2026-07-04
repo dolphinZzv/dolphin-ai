@@ -208,27 +208,6 @@ func TestRenderMarkdown_Models(t *testing.T) {
 	})
 }
 
-func TestRenderMarkdown_Scripts(t *testing.T) {
-	Convey("scripts in markdown mode", t, func() {
-		mgr := session.NewManager(t.TempDir())
-		sb := signal.NewBus()
-		r := NewRegistry(mgr, sb)
-		br := brain.New(t.TempDir())
-		err := br.Init(context.Background())
-		So(err, ShouldBeNil)
-		RegisterScripts(r, br)
-
-		err = brain.WriteScript(context.Background(), br, brain.Script{
-			Name: "greet", Description: "say hello", Enabled: true, Content: "echo hello",
-		})
-		So(err, ShouldBeNil)
-
-		output := r.Execute(context.Background(), "script", "markdown")
-		So(output, ShouldContainSubstring, "| Name | Description | Status |")
-		So(output, ShouldContainSubstring, "greet")
-		So(output, ShouldContainSubstring, "say hello")
-	})
-}
 
 func TestRenderMarkdown_Subscriptions(t *testing.T) {
 	Convey("subscriptions in markdown mode", t, func() {

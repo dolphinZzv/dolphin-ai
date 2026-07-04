@@ -410,7 +410,7 @@ func (d *Dream) buildProposals(extract *ExtractResult, brainFiles []BrainFile) [
 		if bf.ReferencedCount > 0 {
 			continue
 		}
-		if !strings.HasPrefix(bf.Path, "commands/") && !strings.HasPrefix(bf.Path, "scripts/") {
+		if !strings.HasPrefix(bf.Path, "commands/") {
 			continue
 		}
 		if bf.LastReferenced.IsZero() || time.Since(bf.LastReferenced) > 30*24*time.Hour {

@@ -46,35 +46,8 @@ func (u *UserIO) Handle(ctx context.Context, tio transport.IO, input transport.I
 		line := strings.TrimPrefix(input.Text, "/")
 		words := strings.Fields(line)
 
-		// If not a built-in command, try brain script, then system command.
+		// If not a built-in command, try system command.
 		if len(words) > 0 && !u.cmdReg.HasCommand(words[0]) {
-			// Try brain script.
-			if u.brain != nil {
-				s, err := brain.ReadScript(ctx, u.brain, words[0])
-				if err == nil {
-					if !s.Enabled {
-						_ = tio.Write(ctx, fmt.Sprintf("script %q is disabled\n", words[0]))
-						return false
-					}
-					if s.Content == "" {
-						_ = tio.Write(ctx, fmt.Sprintf("script %q has no content\n", words[0]))
-						return false
-					}
-					sess := tio.NewSession(ctx)
-					if sess == nil {
-						sess = u.sessionMgr.NewSession(ctx)
-					}
-					ctx = transport.WithInfo(ctx, &transport.Info{ID: tio.ID()})
-					u.agentIO.SendTurn(ctx, &agentio.Turn{
-						TransportID: tio.ID(),
-						SessionID:   sess.ID,
-						Input:       s.Content,
-						Context:     tio.Context(),
-					})
-					return true
-				}
-			}
-
 			// Try system command.
 			if _, lookErr := exec.LookPath(words[0]); lookErr == nil {
 				if isInteractiveCmd(words[0], words[1:]) {

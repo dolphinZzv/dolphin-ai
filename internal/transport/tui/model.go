@@ -78,6 +78,8 @@ type (
 		hardReqs      int64
 		reqs          int64
 		hardTokens    int64
+		softReqs      int64
+		softTokens    int64
 		tokens        int64
 		toolCalls     int
 		compMaxTokens int64
@@ -160,6 +162,8 @@ type model struct {
 	hardReqs           int64
 	reqs               int64
 	hardTokens         int64
+	softReqs           int64
+	softTokens         int64
 	tokens             int64
 	toolCalls          int
 	mcpToolCount       int
@@ -751,6 +755,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.hardReqs = msg.hardReqs
 		m.reqs = msg.reqs
 		m.hardTokens = msg.hardTokens
+		m.softReqs = msg.softReqs
+		m.softTokens = msg.softTokens
 		m.tokens = msg.tokens
 		m.toolCalls = msg.toolCalls
 		m.compMaxTokens = msg.compMaxTokens
@@ -1331,11 +1337,13 @@ func (m model) View() tea.View {
 		}
 		if m.hardReqs > 0 {
 			pct := float64(m.reqs) / float64(m.hardReqs) * 100
-			leftParts = append(leftParts, fmt.Sprintf("req:%s/%.1f%%", formatCount(m.reqs), pct))
+			text := fmt.Sprintf("req:%s/%.1f%%", formatCount(m.reqs), pct)
+			leftParts = append(leftParts, limitColor(m.reqs, m.softReqs, text))
 		}
 		if m.hardTokens > 0 {
 			pct := float64(m.tokens) / float64(m.hardTokens) * 100
-			leftParts = append(leftParts, fmt.Sprintf("tok:%s/%.1f%%", formatCount(m.tokens), pct))
+			text := fmt.Sprintf("tok:%s/%.1f%%", formatCount(m.tokens), pct)
+			leftParts = append(leftParts, limitColor(m.tokens, m.softTokens, text))
 		}
 		if m.toolCalls > 0 {
 			leftParts = append(leftParts, fmt.Sprintf("tools:%d", m.toolCalls))
@@ -1528,6 +1536,14 @@ func renderStatusBar(leftParts, rightParts []string, width int) string {
 	return s.Render(leftParts[0])
 }
 
+// limitColor wraps text in red if current exceeds the soft limit.
+func limitColor(current, soft int64, text string) string {
+	if soft > 0 && current >= soft {
+		return lipgloss.NewStyle().Foreground(lipgloss.Color("203")).Render(text)
+	}
+	return text
+}
+
 // formatCount renders an integer with k/m/b/t suffixes for compact display
 // in the status bar: 999 → "999", 1200 → "1.2k", 1.5m → "1.5m",
 // 2_300_000_000 → "2.3b", 4_000_000_000_000 → "4.0t".
@@ -1648,11 +1664,11 @@ func (m model) renderSideStatus() string {
 	if m.rounds > 0 {
 		if m.hardReqs > 0 {
 			pct := float64(m.reqs) / float64(m.hardReqs) * 100
-			rows = append(rows, [2]string{i18n.T("tui.label_req"), fmt.Sprintf("%s/%.1f%%", formatCount(m.reqs), pct)})
+			rows = append(rows, [2]string{i18n.T("tui.label_req"), limitColor(m.reqs, m.softReqs, fmt.Sprintf("%s/%.1f%%", formatCount(m.reqs), pct))})
 		}
 		if m.hardTokens > 0 {
 			pct := float64(m.tokens) / float64(m.hardTokens) * 100
-			rows = append(rows, [2]string{i18n.T("tui.label_tok"), fmt.Sprintf("%s/%.1f%%", formatCount(m.tokens), pct)})
+			rows = append(rows, [2]string{i18n.T("tui.label_tok"), limitColor(m.tokens, m.softTokens, fmt.Sprintf("%s/%.1f%%", formatCount(m.tokens), pct))})
 		}
 	}
 
