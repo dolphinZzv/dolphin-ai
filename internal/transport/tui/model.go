@@ -296,6 +296,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.autoScrollDuringDrag(msg)
 		}
 
+	case tea.PasteStartMsg, tea.PasteEndMsg:
+		// Bracketed-paste framing events — handled as explicit no-ops so they
+		// don't fall through to the textarea/viewport Update at the bottom of
+		// this method.
+		return m, nil
+
 	case tea.PasteMsg:
 		// Bracketed paste / drag-and-drop: terminals deliver the pasted text
 		// (a dropped file arrives as its path). If the pasted string is an
@@ -306,6 +312,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd := m.handlePaste(msg); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+		// Always keep the blink alive — handlePaste may return nil for file
+		// attachments, which would otherwise drop the cursor blink chain.
+		cmds = append(cmds, textarea.Blink)
 		return m, tea.Batch(cmds...)
 
 	case tea.KeyMsg:

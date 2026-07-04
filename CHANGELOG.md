@@ -4,6 +4,9 @@ All notable changes to Dolphin will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- 修复 TUI 拖放上传文件后 message 输入框无法输入内容的问题
+
 ### Added
 - 内置 web_search MCP 工具，通过 DuckDuckGo HTML 搜索网页
 - shell 工具支持 SSH 远程执行，支持密钥和密码认证
