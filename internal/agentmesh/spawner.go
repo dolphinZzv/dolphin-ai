@@ -155,7 +155,7 @@ func (s *Spawner) Spawn(ctx context.Context, spec AgentSpec) (*AgentHandle, erro
 	// The child process must outlive Spawn() — rctx is only for the
 	// readListenAddr deadline. Using exec.CommandContext(rctx) would kill
 	// the child when Spawn returns and rctx is cancelled.
-	cmd := exec.CommandContext(ctx, s.binPath, "--config", cfgPath)
+	cmd := exec.CommandContext(ctx, s.binPath, "--config", cfgPath) //nolint:gosec // binPath and cfgPath are controlled by the spawner
 	cmd.Dir = spec.Workspace // isolate CWD so CLAUDE.md / AGENTS.md won't leak from parent
 	cmd.Env = append(os.Environ(), envSlice(spec.Env)...)
 	stdout, err := cmd.StdoutPipe()
@@ -294,7 +294,7 @@ func (s *Spawner) generateConfig(spec AgentSpec) (string, error) {
 		return "", fmt.Errorf("spawner: marshal config: %w", err)
 	}
 	cfgPath := filepath.Join(spec.Workspace, "config.json")
-	if err := os.WriteFile(cfgPath, data, 0o644); err != nil {
+	if err := os.WriteFile(cfgPath, data, 0o600); err != nil {
 		return "", fmt.Errorf("spawner: write config: %w", err)
 	}
 	return cfgPath, nil
