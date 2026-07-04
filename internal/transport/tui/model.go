@@ -34,8 +34,8 @@ var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "�
 
 // Message types sent via tea.Program.Send.
 type (
-	contentMsg     struct{ text string }
-	thinkingMsg    struct{ text string }
+	contentMsg        struct{ text string }
+	thinkingMsg       struct{ text string }
 	toolCallMsg       struct{ call types.ToolCall }
 	toolResultMsg     struct{ result types.ToolResult }
 	suggestRequestMsg struct {
@@ -44,7 +44,7 @@ type (
 		multi   bool
 		ch      chan string
 	}
-	errorMsg struct{ text string }
+	errorMsg       struct{ text string }
 	flushMsg       struct{}
 	queueTickMsg   struct{}
 	setAgentIOMsg  struct{ a *agentio.AgentIO }
@@ -116,7 +116,7 @@ type model struct {
 	quitConfirm        bool // set after first ctrl+c when idle; second ctrl+c quits
 	msgChan            chan userInput
 	permCh             chan string
-	errorText          string            // current error for ErrorView
+	errorText          string              // current error for ErrorView
 	attachments        []types.ContentPart // pending attachments for the next submit
 	inputHistory       []string
 	historyPos         int
@@ -237,9 +237,9 @@ func newModel() model {
 		showThinking:   false,
 		showSideStatus: true,
 		cwd:            cwd,
-		branch:            branch,
-		toolCallNames:     make(map[string]string),
-		suggestCallIDs:    make(map[string]bool),
+		branch:         branch,
+		toolCallNames:  make(map[string]string),
+		suggestCallIDs: make(map[string]bool),
 	}
 	return m
 }
@@ -357,9 +357,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		// Suggest dialog is modal: captures keystrokes for user response.
-			if m.suggestCh != nil {
-				return m.handleSuggestKey(msg)
-			}
+		if m.suggestCh != nil {
+			return m.handleSuggestKey(msg)
+		}
 		// The permission dialog is modal: it captures every keystroke and
 		// returns early so nothing is typed into the textarea or routed to
 		// the viewport. Only ctrl+c (above) escapes it.
@@ -1506,7 +1506,7 @@ func (m model) View() tea.View {
 
 func renderStatusBar(leftParts, rightParts []string, width int) string {
 	s := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("252")).
+		Foreground(adaptiveStatusFg).
 		Background(adaptiveStatusBg).
 		Width(width).
 		Padding(0, 1)
@@ -1675,15 +1675,15 @@ func (m model) renderSideStatus() string {
 	}
 
 	labelStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("241")).
+		Foreground(adaptiveFaint).
 		Width(sideLabelWidth)
 	valueStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("252")).
+		Foreground(adaptiveStatusFg).
 		MaxWidth(maxValWidth)
 
 	lines := []string{
 		lipgloss.NewStyle().
-			Foreground(lipgloss.Color("252")).
+			Foreground(adaptiveStatusFg).
 			Render(i18n.T("tui.status_title")),
 		sep,
 	}
@@ -1769,7 +1769,7 @@ func renderCurrentMsg(msg, status string, width int) string {
 		avail = 4
 	}
 	body := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("252")).
+		Foreground(adaptiveStatusFg).
 		MaxWidth(avail).
 		Render(msg)
 	content := label + " " + body
@@ -2112,13 +2112,13 @@ func renderSuggestDialog(prompt string, options []string, multi bool, input stri
 		Width(dialogWidth).
 		Padding(0, 1)
 	title := lipgloss.NewStyle().Foreground(lipgloss.Color("255")).Bold(true).Render(i18n.T("tui.suggest_title"))
-	hintStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
+	hintStyle := lipgloss.NewStyle().Foreground(adaptiveFaint)
 	cursor := lipgloss.NewStyle().Foreground(adaptiveCursor).Render("▌")
 
 	var b strings.Builder
 	b.WriteString(title + "\n")
 	if prompt != "" {
-		b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("245")).MaxWidth(contentWidth).Render(prompt) + "\n")
+		b.WriteString(lipgloss.NewStyle().Foreground(adaptiveSeparator).MaxWidth(contentWidth).Render(prompt) + "\n")
 	}
 	b.WriteString("\n")
 
@@ -2138,7 +2138,7 @@ func renderSuggestDialog(prompt string, options []string, multi bool, input stri
 			if isActive {
 				b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("208")).Width(contentWidth).Render(line) + "\n")
 			} else {
-				b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("252")).Width(contentWidth).Render(line) + "\n")
+				b.WriteString(lipgloss.NewStyle().Foreground(adaptiveStatusFg).Width(contentWidth).Render(line) + "\n")
 			}
 		}
 		b.WriteString("\n")
@@ -2148,7 +2148,7 @@ func renderSuggestDialog(prompt string, options []string, multi bool, input stri
 		}
 		hint += "  " + i18n.T("tui.suggest_hint_confirm") + "  " + i18n.T("tui.suggest_hint_dismiss") + "  " + i18n.T("tui.suggest_hint_custom")
 		// Show subtle input line for custom typing.
-		inpLine := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render("> ") + cursor
+		inpLine := lipgloss.NewStyle().Foreground(adaptiveSeparator).Render("> ") + cursor
 		b.WriteString(inpLine + "\n\n")
 		b.WriteString(hintStyle.Render(hint) + "\n")
 	} else {

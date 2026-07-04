@@ -8,6 +8,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"dolphin/internal/tool"
+	"dolphin/internal/types"
 )
 
 // 场景：主持人(moderator)通过 delegate_to_agent 指挥夜晚各角色行动。
@@ -202,10 +205,10 @@ func TestDelegate_DepthExceeded(t *testing.T) {
 	defer cleanup()
 
 	_, err := mesh.Delegate(context.Background(), DelegatePayload{
-		Task:             "查验",
-		PreferredAgent:   "seer",
-		ParentSessionID:  "night-1",
-		DelegationDepth:  2, // 已达上限
+		Task:            "查验",
+		PreferredAgent:  "seer",
+		ParentSessionID: "night-1",
+		DelegationDepth: 2, // 已达上限
 	})
 	if err == nil {
 		t.Fatal("超过最大委托深度应拒绝")
@@ -251,4 +254,53 @@ func stringContains(s, sub string) bool {
 		}
 	}
 	return false
+}
+
+func TestRegisterDelegateTool_i18n(t *testing.T) {
+	// Verify RegisterDelegateTool uses i18n description and registers correctly.
+	r := tool.NewRegistry()
+	RegisterDelegateTool(r, nil) // nil mesh → tool registered but returns error
+
+	ctx := context.Background()
+	defs, err := r.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, d := range defs {
+		if d.Name == "delegate_to_agent" {
+			found = true
+			if d.Description == "" {
+				t.Error("delegate_to_agent has empty description (i18n not loaded)")
+			}
+			break
+		}
+	}
+	if !found {
+		t.Error("delegate_to_agent not registered")
+	}
+
+	// nil mesh → error on invoke
+	res, err := r.Execute(ctx, types.ToolCall{Name: "delegate_to_agent", Arguments: `{}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.IsError {
+		t.Error("expected error from nil mesh")
+	}
+}
+
+func TestRegisterSpawnTool_disabled(t *testing.T) {
+	// RegisterSpawnTool skips registration when mesh has no spawner.
+	r := tool.NewRegistry()
+	mesh := &AgentMesh{spawner: nil} // no spawner
+	RegisterSpawnTool(r, mesh)
+
+	ctx := context.Background()
+	defs, _ := r.List(ctx)
+	for _, d := range defs {
+		if d.Name == "spawn_agent" {
+			t.Error("spawn_agent should not be registered when spawner is nil")
+		}
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"dolphin/internal/i18n"
 	"dolphin/internal/scheduler"
 	"dolphin/internal/types"
 )
@@ -15,7 +16,7 @@ func RegisterSchedulerTools(r *Registry, sched *scheduler.Scheduler) {
 	createSchema := json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"},"schedule":{"type":"string","description":"Cron expression, e.g. */5 * * * *"},"command":{"type":"string","description":"Shell command to execute"},"input":{"type":"string","description":"Conversational input to send as a turn. Takes precedence over command."}},"required":["name"]}`)
 	listSchema := json.RawMessage(`{"type":"object"}`)
 
-	r.RegisterBuiltin("cron_upsert", "Create or update a scheduled task. If command is empty, deletes the task by name. Args: {name, schedule?, command?}", createSchema,
+	r.RegisterBuiltin("cron_upsert", i18n.T("tool.scheduler_create_desc"), createSchema,
 		func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 			var req struct {
 				Name     string `json:"name"`
@@ -42,7 +43,7 @@ func RegisterSchedulerTools(r *Registry, sched *scheduler.Scheduler) {
 			return &types.ToolResult{Content: fmt.Sprintf("task %q updated (id: %s)", t.Name, t.ID)}, nil
 		})
 
-	r.RegisterBuiltin("cron_list", "List all scheduled tasks with their status", listSchema,
+	r.RegisterBuiltin("cron_list", i18n.T("tool.scheduler_list_desc"), listSchema,
 		func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 			tasks := sched.List()
 			if len(tasks) == 0 {
@@ -72,7 +73,7 @@ func RegisterSchedulerTools(r *Registry, sched *scheduler.Scheduler) {
 		})
 
 	delaySchema := json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"},"delay":{"type":"string","description":"Duration like 5m, 30s, 1h, 2h30m"},"command":{"type":"string","description":"Shell command to execute"},"input":{"type":"string","description":"Conversational input to send as a turn. Takes precedence over command."}},"required":["name","delay"]}`)
-	r.RegisterBuiltin("cron_delay", "Schedule a one-shot delayed task. Args: {name, delay, command}", delaySchema,
+	r.RegisterBuiltin("cron_delay", i18n.T("tool.scheduler_delay_desc"), delaySchema,
 		func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 			var req struct {
 				Name    string `json:"name"`

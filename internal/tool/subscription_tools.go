@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"dolphin/internal/brain"
+	"dolphin/internal/i18n"
 	"dolphin/internal/types"
 )
 
@@ -27,7 +28,7 @@ func RegisterSubscriptionTools(r *Registry, br *brain.Brain) {
 	}`)
 	toggleSchema := json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"},"enabled":{"type":"boolean"}},"required":["name","enabled"]}`)
 
-	r.RegisterBuiltin("subscriptions_list", "List all subscriptions with their status and event patterns", listSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	r.RegisterBuiltin("subscriptions_list", i18n.T("tool.subscription_list_desc"), listSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 		subs, err := brain.ListSubscriptions(ctx, br)
 		if err != nil {
 			return &types.ToolResult{Content: "failed to list subscriptions: " + err.Error(), IsError: true}, nil
@@ -46,7 +47,7 @@ func RegisterSubscriptionTools(r *Registry, br *brain.Brain) {
 		return &types.ToolResult{Content: strings.TrimRight(sb.String(), "\n")}, nil
 	})
 
-	r.RegisterBuiltin("subscription_upsert", "Create, update, or delete a subscription by name. If only name is provided, deletes. Args: {name, event_pattern?, description?, filter_path?, content?, enabled?}", upsertSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	r.RegisterBuiltin("subscription_upsert", i18n.T("tool.subscription_upsert_desc"), upsertSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 		var req struct {
 			Name         string `json:"name"`
 			Description  string `json:"description"`
@@ -111,7 +112,7 @@ func RegisterSubscriptionTools(r *Registry, br *brain.Brain) {
 		return &types.ToolResult{Content: fmt.Sprintf("subscription %q created", req.Name)}, nil
 	})
 
-	r.RegisterBuiltin("subscription_toggle", "Enable or disable a subscription. Args: {name, enabled}", toggleSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	r.RegisterBuiltin("subscription_toggle", i18n.T("tool.subscription_toggle_desc"), toggleSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 		var req struct {
 			Name    string `json:"name"`
 			Enabled bool   `json:"enabled"`

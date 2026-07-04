@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"dolphin/internal/brain"
+	"dolphin/internal/i18n"
 	"dolphin/internal/types"
 )
 
@@ -15,7 +16,7 @@ func RegisterBrainTools(r *Registry, br *brain.Brain) {
 	readSchema := json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"File path relative to brain root, e.g. rules/code-style.md"}},"required":["path"]}`)
 	writeSchema := json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"File path relative to brain root"},"content":{"type":"string","description":"File content"},"summary":{"type":"string","description":"Change summary"}},"required":["path","content"]}`)
 
-	r.RegisterBuiltin("brain_read", "Read a file from the brain (long-term knowledge directory). Args: {path}", readSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	r.RegisterBuiltin("brain_read", i18n.T("tool.brain_read_desc"), readSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 		var req struct {
 			Path string `json:"path"`
 		}
@@ -32,7 +33,7 @@ func RegisterBrainTools(r *Registry, br *brain.Brain) {
 		return &types.ToolResult{Content: content}, nil
 	})
 
-	r.RegisterBuiltin("brain_write", "Write content to a file in the brain (auto-committed via git). Args: {path, content, summary?}", writeSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	r.RegisterBuiltin("brain_write", i18n.T("tool.brain_write_desc"), writeSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 		var req struct {
 			Path    string `json:"path"`
 			Content string `json:"content"`
@@ -50,7 +51,7 @@ func RegisterBrainTools(r *Registry, br *brain.Brain) {
 		return &types.ToolResult{Content: "written to brain: " + req.Path}, nil
 	})
 
-	r.RegisterBuiltin("brain_list", "List all .md files in the brain directory", json.RawMessage(`{"type":"object"}`), func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	r.RegisterBuiltin("brain_list", i18n.T("tool.brain_list_desc"), json.RawMessage(`{"type":"object"}`), func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 		files, err := br.List(ctx)
 		if err != nil {
 			return &types.ToolResult{Content: "brain list failed: " + err.Error(), IsError: true}, nil
@@ -61,7 +62,7 @@ func RegisterBrainTools(r *Registry, br *brain.Brain) {
 		return &types.ToolResult{Content: strings.Join(files, "\n")}, nil
 	})
 
-	r.RegisterBuiltin("brain_log", "View recent git commit history of the brain. Args: {n?} (default 10)", json.RawMessage(`{"type":"object","properties":{"n":{"type":"integer","description":"Number of recent commits"}}}`), func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	r.RegisterBuiltin("brain_log", i18n.T("tool.brain_log_desc"), json.RawMessage(`{"type":"object","properties":{"n":{"type":"integer","description":"Number of recent commits"}}}`), func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 		var req struct {
 			N int `json:"n"`
 		}

@@ -326,6 +326,9 @@
                       "tool_result": { "type": "object", "properties": { "fg": { "type": "string" }, "bg": { "type": "string" } }, "additionalProperties": false },
                       "thinking": { "type": "object", "properties": { "fg": { "type": "string" }, "bg": { "type": "string" } }, "additionalProperties": false },
                       "response": { "type": "object", "properties": { "fg": { "type": "string" }, "bg": { "type": "string" } }, "additionalProperties": false },
+                      "status_bar": { "type": "object", "properties": { "fg": { "type": "string" }, "bg": { "type": "string" } }, "additionalProperties": false },
+                      "faint": { "type": "object", "properties": { "fg": { "type": "string" } }, "additionalProperties": false },
+                      "separator": { "type": "object", "properties": { "fg": { "type": "string" } }, "additionalProperties": false },
                       "background": { "type": "string", "description": "Whole-TUI background. \"default\" or empty = follow terminal." }
                     }
                   },
@@ -339,6 +342,9 @@
                       "tool_result": { "type": "object", "properties": { "fg": { "type": "string" }, "bg": { "type": "string" } }, "additionalProperties": false },
                       "thinking": { "type": "object", "properties": { "fg": { "type": "string" }, "bg": { "type": "string" } }, "additionalProperties": false },
                       "response": { "type": "object", "properties": { "fg": { "type": "string" }, "bg": { "type": "string" } }, "additionalProperties": false },
+                      "status_bar": { "type": "object", "properties": { "fg": { "type": "string" }, "bg": { "type": "string" } }, "additionalProperties": false },
+                      "faint": { "type": "object", "properties": { "fg": { "type": "string" } }, "additionalProperties": false },
+                      "separator": { "type": "object", "properties": { "fg": { "type": "string" } }, "additionalProperties": false },
                       "background": { "type": "string", "description": "Whole-TUI background. \"default\" or empty = follow terminal." }
                     }
                   }

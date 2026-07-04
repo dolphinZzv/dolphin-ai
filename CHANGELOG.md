@@ -4,6 +4,19 @@ All notable changes to Dolphin will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- shell 工具支持 SSH 远程执行，支持密钥和密码认证
+- mcp_servers 配置支持 host/user/key/password/port 字段注入 SSH 默认值
+- 所有 builtin 工具描述支持 i18n (EN/ZH)
+- TUI status bar/faint/separator 颜色加入 theme palette，自适应亮暗终端
+
+### Changed
+- TUI status bar 文字从硬编码灰色改为自适应变量
+- curmsg bar 使用实际高度计算，修复多行消息时排版溢出
+
+### Removed
+- session_list/session_switch 从 LLM 工具列表移除（仅保留为命令）
+
 - **TUI 主题配置生效 + 渲染优化 + 偏好移除 + Ctrl+C 修复**: 修复 `config.flatten` 不保留中间 map 导致 `tui.theme` 配置无法传递到 `applyTheme` 的 bug。`normalizeColor` 支持颜色名（red/blue 等）到 ANSI 数映射，解决 lipgloss v2 不支持颜色名的问题。移除 `prefs.go` 持久化，`show_thinking`/`show_tools`/`show_side_status` 以 `config.yaml` 为准，避免运行时切换覆盖配置文件。Shift+Tab 键可切换 workmode（default↔yolo），底部状态栏始终显示 mode。Ctrl+C 首次停止任务，再次强制退出，flush 时重置 `quitConfirm`。渲染层统一：`formatThinkingContent`/`formatToolCall`/`formatAttachment`/`capFirst` 收敛重复代码，`renderer.go` 移除硬编码 `\n` 前缀，buffer 层统一管理块间分隔符，tool_call↔tool_result/user_text/response 前加空行分隔。配置 schema 新增 `show_side_status` 项。
 
 - **TUI 推荐建议 — suggest 弹框(支持多选/单选/自定义输入)**: suggest 工具调用后弹出模态对话框，建议文字预填。支持 `options` 选择模式（↑↓ 选、Space 多选勾选、自定义输入）和纯输入模式。Type-to-custom: 选择模式下直接打字切换到自定义输入。，建议文字直接预填输入框，用户可直接编辑，Enter 确认、Esc 取消、Tab 重置为原始建议。`/mcp` 命令 Agent 分类展示 suggest。 新增内置 `suggest` 工具，LLM 调用后阻塞等待用户输入。TUI 显示建议为 placeholder，用户 Tab/Enter 响应后 LLM 继续对话。`/mcp` 命令 Agent 分类展示 suggest。通过 `tool.SuggestResponder` 实现 handler 阻塞 ↔ TUI 响应的桥接。
@@ -243,3 +256,4 @@ All notable changes to Dolphin will be documented in this file.
 - **session-inspect 查看器错误处理**: init()/openSession() 添加 try/catch，fetch 失败或无 .wal 文件时显示明确提示信息。
 - **session-inspect nil sessions 修复**: →, 无  文件时返回  而非 , 解决前端  崩溃.
 - **AgentLoop 自动 WriteTurn**: agent loop 新增 , turn 结束时自动调用  (当 backend 为 WAL 时)， 列出所有 turn 快照。
+

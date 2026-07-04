@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"dolphin/internal/i18n"
 	"dolphin/internal/mcp"
-	"dolphin/internal/session"
 	"dolphin/internal/skill"
 	"dolphin/internal/types"
 )
@@ -428,7 +428,7 @@ func RegisterSkillTools(r *Registry, store SkillStore) {
 	nameSchema := json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}`)
 	querySchema := json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}`)
 
-	r.RegisterBuiltin("skill_upsert", "Create, update, or delete a skill by name. If only name is provided, deletes. Args: {name, description?, prompt?, tools?, enabled?}", skillSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	r.RegisterBuiltin("skill_upsert", i18n.T("tool.skill_upsert_desc"), skillSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 		// Check if only "name" was provided (delete signal).
 		var raw map[string]json.RawMessage
 		if err := json.Unmarshal(args, &raw); err != nil {
@@ -460,7 +460,7 @@ func RegisterSkillTools(r *Registry, store SkillStore) {
 		return &types.ToolResult{Content: "skill '" + sk.Name + "' saved"}, nil
 	})
 
-	r.RegisterBuiltin("skill_search", "Search for skills by query", querySchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	r.RegisterBuiltin("skill_search", i18n.T("tool.skill_search_desc"), querySchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 		var req struct {
 			Query string `json:"query"`
 		}
@@ -472,7 +472,7 @@ func RegisterSkillTools(r *Registry, store SkillStore) {
 		return &types.ToolResult{Content: string(data)}, nil
 	})
 
-	r.RegisterBuiltin("skill_load", "Load/enable a skill by name", nameSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	r.RegisterBuiltin("skill_load", i18n.T("tool.skill_load_desc"), nameSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 		var req struct {
 			Name string `json:"name"`
 		}
@@ -488,46 +488,5 @@ func RegisterSkillTools(r *Registry, store SkillStore) {
 			return &types.ToolResult{Content: "failed to load skill: " + err.Error(), IsError: true}, nil
 		}
 		return &types.ToolResult{Content: "skill '" + sk.Name + "' loaded"}, nil
-	})
-}
-
-// RegisterSessionTools registers builtin tools for LLM-managed session operations.
-func RegisterSessionTools(r *Registry, mgr *session.Manager) {
-	schema := json.RawMessage(`{"type":"object","properties":{"id":{"type":"string","description":"Session ID"}},"required":["id"]}`)
-
-	r.RegisterBuiltin("session_list", "List all sessions with their IDs and timestamps", json.RawMessage(`{"type":"object"}`), func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
-		sessions, err := mgr.List(ctx)
-		if err != nil {
-			return &types.ToolResult{Content: "failed to list sessions: " + err.Error(), IsError: true}, nil
-		}
-		if len(sessions) == 0 {
-			return &types.ToolResult{Content: "no sessions found"}, nil
-		}
-		var sb strings.Builder
-		for _, s := range sessions {
-			active := ""
-			if s.Active {
-				active = " [active]"
-			}
-			fmt.Fprintf(&sb, "- %s (created: %s)%s\n", s.ID, s.CreatedAt.Format("2006-01-02 15:04:05"), active)
-		}
-		return &types.ToolResult{Content: sb.String()}, nil
-	})
-
-	r.RegisterBuiltin("session_switch", "Switch to a different session by ID. Args: {id}", schema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
-		var req struct {
-			ID string `json:"id"`
-		}
-		if err := json.Unmarshal(args, &req); err != nil {
-			return &types.ToolResult{Content: "invalid args", IsError: true}, nil
-		}
-		if req.ID == "" {
-			return &types.ToolResult{Content: "session ID is required", IsError: true}, nil
-		}
-		s, err := mgr.SwitchTo(ctx, req.ID)
-		if err != nil {
-			return &types.ToolResult{Content: "failed to switch: " + err.Error(), IsError: true}, nil
-		}
-		return &types.ToolResult{Content: "switched to session " + s.ID}, nil
 	})
 }

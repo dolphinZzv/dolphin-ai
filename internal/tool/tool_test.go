@@ -10,7 +10,6 @@ import (
 
 	"github.com/h2non/gock"
 
-	"dolphin/internal/session"
 	"dolphin/internal/skill"
 	"dolphin/internal/types"
 )
@@ -872,91 +871,4 @@ func TestSkillUpsertDelete(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected skill to be deleted")
 	}
-}
-
-func TestRegisterSessionTools(t *testing.T) {
-	r := NewRegistry()
-	mgr := session.NewManager(t.TempDir())
-
-	RegisterSessionTools(r, mgr)
-
-	ctx := context.Background()
-	s := mgr.Create(ctx)
-	mgr.Create(ctx)
-
-	t.Run("session_list lists sessions", func(t *testing.T) {
-		result, err := r.Execute(ctx, types.ToolCall{
-			ID:        "call-1",
-			Name:      "session_list",
-			Arguments: `{}`,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if result.IsError {
-			t.Fatalf("unexpected error: %s", result.Content)
-		}
-		if !strings.Contains(result.Content, s.ID) {
-			t.Errorf("expected session ID in output, got: %s", result.Content)
-		}
-	})
-
-	t.Run("session_switch switches to session", func(t *testing.T) {
-		result, err := r.Execute(ctx, types.ToolCall{
-			ID:        "call-2",
-			Name:      "session_switch",
-			Arguments: `{"id":"` + s.ID + `"}`,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if result.IsError {
-			t.Fatalf("unexpected error: %s", result.Content)
-		}
-		if !strings.Contains(result.Content, s.ID) {
-			t.Errorf("expected switched to session ID, got: %s", result.Content)
-		}
-	})
-
-	t.Run("session_switch with empty id returns error", func(t *testing.T) {
-		result, err := r.Execute(ctx, types.ToolCall{
-			ID:        "call-3",
-			Name:      "session_switch",
-			Arguments: `{"id":""}`,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !result.IsError {
-			t.Fatal("expected IsError for empty id")
-		}
-	})
-
-	t.Run("session_switch with invalid json returns error", func(t *testing.T) {
-		result, err := r.Execute(ctx, types.ToolCall{
-			ID:        "call-4",
-			Name:      "session_switch",
-			Arguments: `not json`,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !result.IsError {
-			t.Fatal("expected IsError for invalid json")
-		}
-	})
-
-	t.Run("session_switch to nonexistent returns error", func(t *testing.T) {
-		result, err := r.Execute(ctx, types.ToolCall{
-			ID:        "call-5",
-			Name:      "session_switch",
-			Arguments: `{"id":"nonexistent"}`,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !result.IsError {
-			t.Fatal("expected IsError for nonexistent session")
-		}
-	})
 }

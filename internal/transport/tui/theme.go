@@ -15,6 +15,7 @@ import (
 // is loaded.
 var (
 	adaptiveStatusBg     color.Color = lipgloss.Color("236")
+	adaptiveStatusFg     color.Color = lipgloss.Color("252")
 	adaptiveSeparator    color.Color = lipgloss.Color("240")
 	adaptiveFaint        color.Color = lipgloss.Color("237")
 	adaptiveThinking     color.Color = lipgloss.Color("243")
@@ -53,6 +54,7 @@ var (
 
 // themePalette is one light or dark color set for a theme.
 type themePalette struct {
+	// Message block colors.
 	UserMessageFG string
 	UserMessageBG string
 	ToolUseFG     string
@@ -64,6 +66,12 @@ type themePalette struct {
 	ResponseFG    string
 	ResponseBG    string
 	Background    string // "default" or "" → transparent
+
+	// UI chrome colors — status bar, separators, faint helper text.
+	StatusBarFG string
+	StatusBarBG string
+	FaintFG     string
+	SeparatorFG string
 }
 
 // themeSet holds both palettes for a named theme.
@@ -84,6 +92,10 @@ func defaultTheme() themeSet {
 			ThinkingFG:    "243",
 			ResponseFG:    "#1a1a1a",
 			Background:    "default",
+			StatusBarFG:   "0",
+			StatusBarBG:   "251",
+			FaintFG:       "246",
+			SeparatorFG:   "245",
 		},
 		Dark: themePalette{
 			UserMessageFG: "78",
@@ -93,6 +105,10 @@ func defaultTheme() themeSet {
 			ThinkingFG:    "243",
 			ResponseFG:    "255",
 			Background:    "default",
+			StatusBarFG:   "252",
+			StatusBarBG:   "236",
+			FaintFG:       "237",
+			SeparatorFG:   "240",
 		},
 	}
 }
@@ -142,10 +158,11 @@ func applyTheme(active string, custom map[string]any) {
 	adaptiveToolIconError = lipgloss.Color("196")
 	adaptiveToolIconOk = lipgloss.Color("28")
 
-	// Status bar / separators stay at their defaults (not message-themeable).
-	adaptiveStatusBg = lipgloss.Color("236")
-	adaptiveSeparator = lipgloss.Color("240")
-	adaptiveFaint = lipgloss.Color("237")
+	// UI chrome: status bar, separators, faint text.
+	adaptiveStatusBg = resolveColor(pal.StatusBarBG, lipgloss.Color("236"))
+	adaptiveStatusFg = resolveColor(pal.StatusBarFG, lipgloss.Color("252"))
+	adaptiveFaint = resolveColor(pal.FaintFG, lipgloss.Color("237"))
+	adaptiveSeparator = resolveColor(pal.SeparatorFG, lipgloss.Color("240"))
 
 	rebuildStyles()
 }
@@ -299,6 +316,10 @@ func extractPalette(v any) themePalette {
 	p.ResponseFG = strField(m, "response", "fg")
 	p.ResponseBG = strField(m, "response", "bg")
 	p.Background = strVal(m, "background")
+	p.StatusBarFG = strField(m, "status_bar", "fg")
+	p.StatusBarBG = strField(m, "status_bar", "bg")
+	p.FaintFG = strField(m, "faint", "fg")
+	p.SeparatorFG = strField(m, "separator", "fg")
 	return p
 }
 
@@ -322,6 +343,10 @@ func mergePalette(src, def themePalette) themePalette {
 		ResponseFG:    fill(src.ResponseFG, def.ResponseFG),
 		ResponseBG:    fill(src.ResponseBG, def.ResponseBG),
 		Background:    fill(src.Background, def.Background),
+		StatusBarFG:   fill(src.StatusBarFG, def.StatusBarFG),
+		StatusBarBG:   fill(src.StatusBarBG, def.StatusBarBG),
+		FaintFG:       fill(src.FaintFG, def.FaintFG),
+		SeparatorFG:   fill(src.SeparatorFG, def.SeparatorFG),
 	}
 }
 

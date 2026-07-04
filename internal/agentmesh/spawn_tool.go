@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"dolphin/internal/i18n"
 	"dolphin/internal/tool"
 	"dolphin/internal/types"
 )
@@ -22,7 +23,7 @@ func RegisterSpawnTool(reg *tool.Registry, mesh *AgentMesh) {
 		return
 	}
 	const name = "spawn_agent"
-	const desc = "Spawn a temporary child agent for a specialized task and delegate to it. The child is auto-destroyed when the task finishes. Use for parallel sub-tasks or when no existing agent has the needed capability."
+	desc := i18n.T("tool.spawn_agent_desc")
 	schema := json.RawMessage(`{
   "type": "object",
   "properties": {

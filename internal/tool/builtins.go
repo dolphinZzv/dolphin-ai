@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"dolphin/internal/i18n"
 	"dolphin/internal/progress"
 	"dolphin/internal/types"
 )
@@ -27,7 +28,7 @@ func BuiltinMCPHandlers(binDirs []string) map[string]BuiltinHandler {
 // BuiltinMCPDescriptions returns descriptions for builtin MCP tools.
 func BuiltinMCPDescriptions() map[string]string {
 	return map[string]string{
-		"shell": "Execute a shell command locally or on a remote host via SSH. When host is empty, runs locally. Supports key-based and password-based SSH auth.",
+		"shell": i18n.T("tool.shell_desc"),
 	}
 }
 
@@ -188,10 +189,11 @@ func (d ShellDefaults) DescSuffix() string {
 	if d.Host == "" {
 		return ""
 	}
+	target := d.Host
 	if d.User != "" {
-		return fmt.Sprintf(" (target: %s@%s)", d.User, d.Host)
+		target = d.User + "@" + d.Host
 	}
-	return fmt.Sprintf(" (target: %s)", d.Host)
+	return " " + fmt.Sprintf(i18n.T("tool.shell_remote_suffix"), target)
 }
 
 // ShellWithDefaults returns a BuiltinHandler that merges the given SSH

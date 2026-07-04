@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"dolphin/internal/brain"
+	"dolphin/internal/i18n"
 	"dolphin/internal/types"
 )
 
@@ -17,7 +18,7 @@ func RegisterCommandTools(r *Registry, br *brain.Brain) {
 	upsertSchema := json.RawMessage(`{"type":"object","properties":{"name":{"type":"string","description":"Command name"},"description":{"type":"string","description":"What this command does"},"content":{"type":"string","description":"Instructions for the LLM to execute"}},"required":["name"]}`)
 	toggleSchema := json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"},"enabled":{"type":"boolean"}},"required":["name","enabled"]}`)
 
-	r.RegisterBuiltin("commands_list", "List all available commands with their description and status", listSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	r.RegisterBuiltin("commands_list", i18n.T("tool.commands_list_desc"), listSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 		cmds, err := brain.ListCommands(ctx, br)
 		if err != nil {
 			return &types.ToolResult{Content: "failed to list commands: " + err.Error(), IsError: true}, nil
@@ -36,7 +37,7 @@ func RegisterCommandTools(r *Registry, br *brain.Brain) {
 		return &types.ToolResult{Content: strings.TrimRight(sb.String(), "\n")}, nil
 	})
 
-	r.RegisterBuiltin("command_upsert", "Create, update, or delete a command by name. If only name is provided, deletes. Args: {name, description?, content?}", upsertSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	r.RegisterBuiltin("command_upsert", i18n.T("tool.command_upsert_desc"), upsertSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 		var req struct {
 			Name        string `json:"name"`
 			Description string `json:"description"`
@@ -80,7 +81,7 @@ func RegisterCommandTools(r *Registry, br *brain.Brain) {
 		return &types.ToolResult{Content: fmt.Sprintf("command %q created", req.Name)}, nil
 	})
 
-	r.RegisterBuiltin("command_toggle", "Enable or disable a command. Args: {name, enabled}", toggleSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	r.RegisterBuiltin("command_toggle", i18n.T("tool.command_toggle_desc"), toggleSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 		var req struct {
 			Name    string `json:"name"`
 			Enabled bool   `json:"enabled"`
@@ -103,7 +104,7 @@ func RegisterCommandTools(r *Registry, br *brain.Brain) {
 		return &types.ToolResult{Content: fmt.Sprintf("command %q %s", req.Name, status)}, nil
 	})
 
-	r.RegisterBuiltin("command_execute", "Read and return a command's content for the LLM to execute. Args: {name}", nameSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	r.RegisterBuiltin("command_execute", i18n.T("tool.command_execute_desc"), nameSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 		var req struct {
 			Name string `json:"name"`
 		}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"dolphin/internal/i18n"
 	"dolphin/internal/tool"
 	"dolphin/internal/types"
 )
@@ -19,7 +20,7 @@ import (
 // a missing tool.
 func RegisterDelegateTool(reg *tool.Registry, mesh *AgentMesh) {
 	const name = "delegate_to_agent"
-	const desc = "Delegate a task to another AI agent. Use when a sub-task needs specialized capabilities (code review, security scan, data analysis) or parallel processing."
+	desc := i18n.T("tool.delegate_to_agent_desc")
 	schema := json.RawMessage(`{
   "type": "object",
   "properties": {
@@ -43,12 +44,12 @@ func RegisterDelegateTool(reg *tool.Registry, mesh *AgentMesh) {
 
 // delegateArgs is the LLM-facing argument shape.
 type delegateArgs struct {
-	Agent        string                  `json:"agent"`
-	Task         string                  `json:"task"`
-	Capabilities []string                `json:"capabilities"`
-	Mode         string                  `json:"mode"`
-	Timeout      string                  `json:"timeout"`
-	Context      *delegateContextArgs    `json:"context"`
+	Agent        string               `json:"agent"`
+	Task         string               `json:"task"`
+	Capabilities []string             `json:"capabilities"`
+	Mode         string               `json:"mode"`
+	Timeout      string               `json:"timeout"`
+	Context      *delegateContextArgs `json:"context"`
 }
 
 type delegateContextArgs struct {
@@ -69,13 +70,13 @@ func executeDelegate(ctx context.Context, mesh *AgentMesh, raw json.RawMessage) 
 	}
 
 	payload := DelegatePayload{
-		Task:             args.Task,
-		ParentSessionID:  sessionIDFromCtx(ctx),
-		DelegationDepth:  depthFromCtx(ctx) + 1,
-		PreferredAgent:   args.Agent,
+		Task:                 args.Task,
+		ParentSessionID:      sessionIDFromCtx(ctx),
+		DelegationDepth:      depthFromCtx(ctx) + 1,
+		PreferredAgent:       args.Agent,
 		RequiredCapabilities: args.Capabilities,
-		Timeout:          args.Timeout,
-		ReplyMode:        ReplySync,
+		Timeout:              args.Timeout,
+		ReplyMode:            ReplySync,
 	}
 	if args.Mode == "async" {
 		payload.ReplyMode = ReplyAsync

@@ -49,7 +49,7 @@ func RegisterPermissionTool(r *Registry, ps *permission.Store, getTransport func
 	}`)
 
 	r.RegisterBuiltin("request_permission",
-		"Proactively request user permission before executing a tool. Call this when you need user approval for an operation that may require explicit consent, then wait for the result before proceeding.",
+		i18n.T("tool.request_perm_desc"),
 		schema,
 		func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 			var req struct {
@@ -152,7 +152,7 @@ func RegisterEmitEventTool(r *Registry, bus *event.Bus) {
 	}`)
 
 	r.RegisterBuiltin("emit_event",
-		"Emit a custom event into the event bus for monitoring or automation purposes. Args: {name, desc}",
+		i18n.T("tool.emit_event_desc"),
 		schema,
 		func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 			var req struct {

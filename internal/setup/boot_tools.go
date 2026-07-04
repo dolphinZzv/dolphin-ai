@@ -11,6 +11,7 @@ import (
 	"dolphin/internal/command"
 	"dolphin/internal/config"
 	appctx "dolphin/internal/context"
+	"dolphin/internal/i18n"
 	"dolphin/internal/mcp"
 	"dolphin/internal/skill"
 	"dolphin/internal/tool"
@@ -34,7 +35,7 @@ func (b *ToolsBootstrapper) Bootstrap(ctx context.Context, c *Context) error {
 	// user's text as the tool result so the LLM can continue.
 	// Supports: text input, single select (options), multi select (options+multi).
 	suggestSchema := json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"A follow-up prompt to show the user"},"options":{"type":"array","items":{"type":"string"},"description":"Optional choice options for single/multi select"},"multi":{"type":"boolean","description":"Set true for multi-select mode"}},"required":["text"]}`)
-	c.ToolReg.RegisterBuiltin("suggest", "Suggest a follow-up question or action for the user to take next", suggestSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	c.ToolReg.RegisterBuiltin("suggest", i18n.T("tool.suggest_desc"), suggestSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 		var req struct {
 			Text    string   `json:"text"`
 			Options []string `json:"options"`
@@ -62,8 +63,8 @@ func (b *ToolsBootstrapper) Bootstrap(ctx context.Context, c *Context) error {
 	catalogEntries, _ := loadCatalogFromConfig(c.Config)
 	catalog := tool.NewCatalog(catalogEntries)
 	metaDescs := map[string]string{
-		"mcp_search": "搜索 MCP 服务器，返回匹配结果列表",
-		"mcp_load":   "通过 URL 加载 MCP 服务器并建立连接",
+		"mcp_search": i18n.T("tool.mcp_search_desc"),
+		"mcp_load":   i18n.T("tool.mcp_load_desc"),
 	}
 	for name, mt := range tool.MetaHandler(catalog, c.ToolReg) {
 		desc := metaDescs[name]
@@ -80,7 +81,6 @@ func (b *ToolsBootstrapper) Bootstrap(ctx context.Context, c *Context) error {
 	c.SkillStore = skillStore
 	c.CmdReg = command.NewRegistry(c.SessionMgr, c.SignalBus)
 	tool.RegisterSkillTools(c.ToolReg, tool.SkillAdapter{Store: c.SkillStore})
-	tool.RegisterSessionTools(c.ToolReg, c.SessionMgr)
 
 	command.RegisterLang(c.CmdReg)
 	command.RegisterMCP(c.CmdReg, c.ToolReg)
