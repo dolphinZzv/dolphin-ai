@@ -7,8 +7,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 
@@ -21,14 +24,16 @@ import (
 // binDirs are prepended to PATH when executing shell commands (may be nil).
 func BuiltinMCPHandlers(binDirs []string) map[string]BuiltinHandler {
 	return map[string]BuiltinHandler{
-		"shell": shellHandler(binDirs),
+		"shell":      shellHandler(binDirs),
+		"web_search": webSearchHandler(),
 	}
 }
 
 // BuiltinMCPDescriptions returns descriptions for builtin MCP tools.
 func BuiltinMCPDescriptions() map[string]string {
 	return map[string]string{
-		"shell": i18n.T("tool.shell_desc"),
+		"shell":      i18n.T("tool.shell_desc"),
+		"web_search": i18n.T("tool.web_search_desc"),
 	}
 }
 
@@ -36,6 +41,7 @@ func BuiltinMCPDescriptions() map[string]string {
 func BuiltinMCPSchemas() map[string]json.RawMessage {
 	return map[string]json.RawMessage{
 		"shell": json.RawMessage(`{"type":"object","properties":{"command":{"type":"string","description":"Shell command to execute"},"timeout":{"type":"number","description":"timeout in seconds"},"host":{"type":"string","description":"Remote host address (omit or leave empty to run locally)"},"user":{"type":"string","description":"SSH username for remote host"},"password":{"type":"string","description":"SSH password (uses sshpass)"},"key":{"type":"string","description":"Path to SSH private key file (default: ~/.ssh/id_rsa)"},"port":{"type":"integer","description":"SSH port (default: 22)"}},"required":["command"]}`),
+		"web_search": json.RawMessage(`{"type":"object","properties":{"query":{"type":"string","description":"Search query"}},"required":["query"]}`),
 	}
 }
 
@@ -246,4 +252,89 @@ func mergeShellDefaults(raw json.RawMessage, def ShellDefaults) json.RawMessage 
 	}
 	b, _ := json.Marshal(req)
 	return b
+}
+
+// webSearchHandler returns a handler that searches DuckDuckGo HTML.
+func webSearchHandler() BuiltinHandler {
+	return func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+		var req struct{ Query string `json:"query"` }
+		if err := json.Unmarshal(args, &req); err != nil {
+			return &types.ToolResult{Content: "invalid args: " + err.Error(), IsError: true}, nil
+		}
+		if req.Query == "" {
+			return &types.ToolResult{Content: "query is required", IsError: true}, nil
+		}
+
+		httpCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+
+		u := "https://html.duckduckgo.com/html/?q=" + url.QueryEscape(req.Query)
+		httpReq, err := http.NewRequestWithContext(httpCtx, http.MethodGet, u, nil)
+		if err != nil {
+			return &types.ToolResult{Content: "web_search: " + err.Error(), IsError: true}, nil
+		}
+		httpReq.Header.Set("User-Agent", "Dolphin/1.0")
+
+		resp, err := http.DefaultClient.Do(httpReq)
+		if err != nil {
+			return &types.ToolResult{Content: "web_search: " + err.Error(), IsError: true}, nil
+		}
+		defer resp.Body.Close()
+
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 500*1024))
+		if err != nil {
+			return &types.ToolResult{Content: "web_search: " + err.Error(), IsError: true}, nil
+		}
+
+		results := parseDDGResults(string(body))
+		if len(results) == 0 {
+			return &types.ToolResult{Content: "web_search: no results for: " + req.Query}, nil
+		}
+
+		var sb strings.Builder
+		fmt.Fprintf(&sb, "Search results for %q:\n\n", req.Query)
+		for i, r := range results {
+			if i >= 10 {
+				break
+			}
+			fmt.Fprintf(&sb, "- **[%s](%s)**\n  %s\n", r.Title, r.URL, r.Snippet)
+		}
+		return &types.ToolResult{Content: sb.String()}, nil
+	}
+}
+
+type searchResult struct{ Title, URL, Snippet string }
+
+func parseDDGResults(html string) []searchResult {
+	re := regexp.MustCompile(`<a[^>]*class="result__a"[^>]*href="([^"]*)"[^>]*>([^<]*)</a>`)
+	snippetRe := regexp.MustCompile(`<td class="result__snippet"[^>]*>(.*?)</td>`)
+	linkMatches := re.FindAllStringSubmatch(html, -1)
+	snippetMatches := snippetRe.FindAllStringSubmatch(html, -1)
+	var results []searchResult
+	for i, m := range linkMatches {
+		rawURL := m[1]
+		title := strings.TrimSpace(cleanHTML(m[2]))
+		if u, err := url.Parse(rawURL); err == nil && u.Query().Get("uddg") != "" {
+			rawURL = u.Query().Get("uddg")
+		}
+		snippet := ""
+		if i < len(snippetMatches) {
+			snippet = strings.TrimSpace(cleanHTML(snippetMatches[i][1]))
+		}
+		if title != "" {
+			results = append(results, searchResult{Title: title, URL: rawURL, Snippet: snippet})
+		}
+	}
+	return results
+}
+
+func cleanHTML(s string) string {
+	re := regexp.MustCompile(`<[^>]*>`)
+	s = re.ReplaceAllString(s, "")
+	s = strings.ReplaceAll(s, "&amp;", "&")
+	s = strings.ReplaceAll(s, "&lt;", "<")
+	s = strings.ReplaceAll(s, "&gt;", ">")
+	s = strings.ReplaceAll(s, "&quot;", "\"")
+	s = strings.ReplaceAll(s, "&#x27;", "'")
+	return strings.TrimSpace(s)
 }

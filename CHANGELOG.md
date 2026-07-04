@@ -5,6 +5,7 @@ All notable changes to Dolphin will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- 内置 web_search MCP 工具，通过 DuckDuckGo HTML 搜索网页
 - shell 工具支持 SSH 远程执行，支持密钥和密码认证
 - mcp_servers 配置支持 host/user/key/password/port 字段注入 SSH 默认值
 - 所有 builtin 工具描述支持 i18n (EN/ZH)

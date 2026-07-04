@@ -88,6 +88,8 @@ func init() {
 
 			// event tools
 			"emit_event_desc": "Emit a named event with optional data to the Dolphin event bus",
+
+			"web_search_desc": "Search the web using DuckDuckGo. Args: {query}",
 		},
 		"zh", i18n.Dict{
 			// general
@@ -173,6 +175,8 @@ func init() {
 
 			// event tools
 			"emit_event_desc": "向 Dolphin 事件总线发送命名事件（可选携带数据）",
+
+			"web_search_desc": "使用 DuckDuckGo 搜索网页。参数: {query}",
 		},
 	)
 }
