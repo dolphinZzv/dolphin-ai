@@ -47,11 +47,15 @@ func (m *Manager) AddProvider(name string, provider Provider) {
 	}
 	for _, mc := range models {
 		qualified := name + "/" + mc.Name
-		// Prefer qualified name if short name collides.
 		if existing, ok := m.modelIndex[mc.Name]; ok && existing != name {
-			// Conflict — keep both under qualified keys.
-			m.modelIndex[qualified] = name
-		} else {
+			// Collision: both providers claim the same short name.
+			// Move the first provider to a qualified key too,
+			// then remove the ambiguous short name entirely.
+			existingQualified := existing + "/" + mc.Name
+			m.modelIndex[existingQualified] = existing
+			delete(m.modelIndex, mc.Name)
+		}
+		if _, ok := m.modelIndex[mc.Name]; !ok {
 			m.modelIndex[mc.Name] = name
 		}
 		m.modelIndex[qualified] = name
@@ -72,7 +76,30 @@ func (m *Manager) resolveModel(modelName string) (string, error) {
 			return prov, nil
 		}
 	}
-	return "", fmt.Errorf("llm: unknown model %q", modelName)
+	// If the short name is ambiguous, suggest qualifying it.
+	msg := fmt.Sprintf("llm: unknown model %q", modelName)
+	if providers := m.shortNameProviders(modelName); len(providers) > 1 {
+		var qnames []string
+		for _, p := range providers {
+			qnames = append(qnames, p+"/"+modelName)
+		}
+		msg += fmt.Sprintf(" — model name is ambiguous, use a qualified name: %s", strings.Join(qnames, ", "))
+	}
+	return "", fmt.Errorf("%s", msg)
+}
+
+// shortNameProviders returns all providers that have a qualified entry for the
+// given model name. Used to generate hints for ambiguous short names.
+func (m *Manager) shortNameProviders(name string) []string {
+	var providers []string
+	seen := make(map[string]bool)
+	for k, v := range m.modelIndex {
+		if strings.HasSuffix(k, "/"+name) && k != name && !seen[v] {
+			seen[v] = true
+			providers = append(providers, v)
+		}
+	}
+	return providers
 }
 
 // ActiveModel returns the current active model name.
