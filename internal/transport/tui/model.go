@@ -1536,12 +1536,14 @@ func renderStatusBar(leftParts, rightParts []string, width int) string {
 	return s.Render(leftParts[0])
 }
 
-// limitColor wraps text in red if current exceeds the soft limit.
+// limitColor renders limit counter text. Exceeded limits are highlighted in
+// red; normal state uses a bright foreground so the numbers stay visible on
+// both light and dark terminal backgrounds.
 func limitColor(current, soft int64, text string) string {
 	if soft > 0 && current >= soft {
 		return lipgloss.NewStyle().Foreground(lipgloss.Color("203")).Render(text)
 	}
-	return text
+	return lipgloss.NewStyle().Foreground(lipgloss.Color("255")).Render(text)
 }
 
 // formatCount renders an integer with k/m/b/t suffixes for compact display

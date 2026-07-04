@@ -68,7 +68,7 @@ agent:
   workspace: "."
   workmode: default
 
-# --- Brain (skills, commands, scripts) ---
+# --- Brain (skills, commands) ---
 brain:
   dir: .dolphin/brain
 

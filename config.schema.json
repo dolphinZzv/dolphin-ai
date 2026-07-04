@@ -367,7 +367,12 @@
           "url": { "type": "string", "format": "uri", "description": "URL for http transport (SSE endpoint)" },
           "command": { "type": "string", "description": "Command for stdio transport" },
           "args": { "type": "array", "items": { "type": "string" }, "description": "Arguments for stdio transport" },
-          "headers": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Custom HTTP headers sent with every request" }
+          "headers": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Custom HTTP headers sent with every request" },
+          "host": { "type": "string", "description": "Remote SSH host for shell builtin (omit to run locally)" },
+          "user": { "type": "string", "description": "SSH username for shell builtin" },
+          "key": { "type": "string", "description": "Path to SSH private key for shell builtin" },
+          "password": { "type": "string", "description": "SSH password for shell builtin (uses sshpass)" },
+          "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "SSH port for shell builtin (default: 22)" }
         },
         "required": ["name", "type"]
       }

@@ -33,12 +33,16 @@ func (b *CLIBootstrapper) Bootstrap(ctx context.Context, c *Context) error {
 
 	c.ContextSections = append(c.ContextSections, &appctx.CliSection{CLIs: clis, Logger: c.Logger})
 
-	// Re-register shell tool with bin dirs in PATH.
+	// Re-register shell tool with bin dirs in PATH and SSH defaults from config.
 	handlers := tool.BuiltinMCPHandlers(dirs)
 	descs := tool.BuiltinMCPDescriptions()
 	schemas := tool.BuiltinMCPSchemas()
 	if h, ok := handlers["shell"]; ok {
-		c.ToolReg.RegisterBuiltin("shell", descs["shell"], schemas["shell"], h)
+		def := readShellDefaultsFromServers(c.Config, "shell")
+		if def.IsRemote() {
+			h = tool.ShellWithDefaults(dirs, def)
+		}
+		c.ToolReg.RegisterBuiltin("shell", descs["shell"]+def.DescSuffix(), schemas["shell"], h)
 	}
 
 	c.Logger.Info("CLI bootstrapper loaded",

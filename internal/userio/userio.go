@@ -82,7 +82,7 @@ func (u *UserIO) Handle(ctx context.Context, tio transport.IO, input transport.I
 			u.agentIO.SendTurn(ctx, &agentio.Turn{
 				TransportID: tio.ID(),
 				SessionID:   sess.ID,
-				Input:       fmt.Sprintf(i18n.T("userio.script_not_found"), words[0]),
+				Input:       fmt.Sprintf(i18n.T("userio.command_not_found"), words[0]),
 				Context:     tio.Context(),
 			})
 			return true

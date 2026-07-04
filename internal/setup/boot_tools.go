@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"strings"
 
 	"go.uber.org/zap"
 
@@ -133,13 +134,33 @@ func loadMCPServers(cfg *config.Config, reg *tool.Registry, logger *zap.Logger) 
 		mtype := cfg.GetString(prefix + ".type")
 
 		if mtype == "builtin" {
+			shellDef := readShellDefaults(cfg, prefix)
+			if name == "shell" && shellDef.IsRemote() {
+				logger.Info("shell SSH config loaded",
+					zap.String("host", shellDef.Host),
+					zap.String("user", shellDef.User),
+				)
+			}
 			handler, ok := builtinHandlers[name]
-			if !ok {
-				logger.Warn("unknown builtin MCP server", zap.String("name", name))
+			if ok {
+				// Wrap shell handler with SSH defaults when host is configured.
+				if name == "shell" && shellDef.IsRemote() {
+					handler = tool.ShellWithDefaults(nil, shellDef)
+				}
+				desc := builtinDescs[name] + shellDef.DescSuffix()
+				reg.RegisterBuiltin(name, desc, builtinSchemas[name], handler)
+				logger.Info("registered builtin MCP server", zap.String("name", name))
 				continue
 			}
-			reg.RegisterBuiltin(name, builtinDescs[name], builtinSchemas[name], handler)
-			logger.Info("registered builtin MCP server", zap.String("name", name))
+			// Allow shell-<name> aliases: each gets its own tool with pre-configured SSH.
+			if strings.HasPrefix(name, "shell-") && shellDef.IsRemote() {
+				handler := tool.ShellWithDefaults(nil, shellDef)
+				desc := builtinDescs["shell"] + shellDef.DescSuffix()
+				reg.RegisterBuiltin(name, desc, builtinSchemas["shell"], handler)
+				logger.Info("registered builtin MCP server (remote shell)", zap.String("name", name))
+				continue
+			}
+			logger.Warn("unknown builtin MCP server", zap.String("name", name))
 			continue
 		}
 
@@ -215,6 +236,34 @@ func loadMCPServers(cfg *config.Config, reg *tool.Registry, logger *zap.Logger) 
 			)
 		}
 	}
+}
+
+// readShellDefaults extracts SSH connection parameters from MCP server config.
+func readShellDefaults(cfg *config.Config, prefix string) tool.ShellDefaults {
+	return tool.ShellDefaults{
+		Host:     cfg.GetString(prefix + ".host"),
+		User:     cfg.GetString(prefix + ".user"),
+		Key:      cfg.GetString(prefix + ".key"),
+		Password: cfg.GetString(prefix + ".password"),
+		Port:     cfg.GetInt(prefix + ".port"),
+	}
+}
+
+// readShellDefaultsFromServers scans mcp_servers for the named entry and
+// returns its SSH defaults. Used by bootstrappers that need to look up a
+// specific server without iterating the full list.
+func readShellDefaultsFromServers(cfg *config.Config, targetName string) tool.ShellDefaults {
+	for i := 0; ; i++ {
+		prefix := "mcp_servers." + strconv.Itoa(i)
+		name := cfg.GetString(prefix + ".name")
+		if name == "" {
+			break
+		}
+		if name == targetName {
+			return readShellDefaults(cfg, prefix)
+		}
+	}
+	return tool.ShellDefaults{}
 }
 
 func loadCatalogFromConfig(cfg *config.Config) ([]tool.CatalogEntry, error) {

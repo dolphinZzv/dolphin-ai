@@ -1962,3 +1962,57 @@ func TestConfigHasKey(t *testing.T) {
 		})
 	})
 }
+
+func TestShellDefaultsFromFile(t *testing.T) {
+	Convey("readShellDefaults reads SSH config from YAML file", t, func() {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "config.yaml")
+		yaml := `
+mcp_servers:
+  - name: shell
+    type: builtin
+    enabled: true
+    host: 192.168.2.133
+    user: jingdor
+`
+		err := os.WriteFile(path, []byte(yaml), 0644)
+		So(err, ShouldBeNil)
+
+		cfg, err := config.LoadConfig(path)
+		So(err, ShouldBeNil)
+
+		def := readShellDefaults(cfg, "mcp_servers.0")
+		So(def.Host, ShouldEqual, "192.168.2.133")
+		So(def.User, ShouldEqual, "jingdor")
+		So(def.IsRemote(), ShouldBeTrue)
+	})
+
+	Convey("readShellDefaultsFromServers finds shell by name", t, func() {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "config.yaml")
+		yaml := `
+mcp_servers:
+  - name: chick
+    type: url
+    enabled: true
+    url: http://example.com
+  - name: shell
+    type: builtin
+    enabled: true
+    host: 10.0.0.1
+    user: root
+    port: 2222
+`
+		err := os.WriteFile(path, []byte(yaml), 0644)
+		So(err, ShouldBeNil)
+
+		cfg, err := config.LoadConfig(path)
+		So(err, ShouldBeNil)
+
+		def := readShellDefaultsFromServers(cfg, "shell")
+		So(def.Host, ShouldEqual, "10.0.0.1")
+		So(def.User, ShouldEqual, "root")
+		So(def.Port, ShouldEqual, 2222)
+		So(def.IsRemote(), ShouldBeTrue)
+	})
+}
