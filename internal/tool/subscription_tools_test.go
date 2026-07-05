@@ -33,7 +33,6 @@ func TestRegisterSubscriptionTools(t *testing.T) {
 	expected := map[string]bool{
 		"subscriptions_list":  false,
 		"subscription_upsert": false,
-		"subscription_toggle": false,
 	}
 
 	for _, d := range defs {
@@ -292,7 +291,7 @@ func TestSubscriptionToggleEnable(t *testing.T) {
 		"name": "togglable", "enabled": true,
 	})
 	result, err := r.Execute(context.Background(), types.ToolCall{
-		ID: "call-10", Name: "subscription_toggle", Arguments: string(args),
+		ID: "call-10", Name: "subscription_upsert", Arguments: string(args),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -323,7 +322,7 @@ func TestSubscriptionToggleDisable(t *testing.T) {
 		"name": "togglable", "enabled": false,
 	})
 	result, err := r.Execute(context.Background(), types.ToolCall{
-		ID: "call-11", Name: "subscription_toggle", Arguments: string(args),
+		ID: "call-11", Name: "subscription_upsert", Arguments: string(args),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -342,6 +341,7 @@ func TestSubscriptionToggleDisable(t *testing.T) {
 }
 
 func TestSubscriptionToggleNotFound(t *testing.T) {
+	// Merged subscription_upsert: toggle on nonexistent → creates a new subscription.
 	r := NewRegistry()
 	br := setupTestBrainForSubscriptions(t)
 	RegisterSubscriptionTools(r, br)
@@ -350,13 +350,16 @@ func TestSubscriptionToggleNotFound(t *testing.T) {
 		"name": "nonexistent", "enabled": true,
 	})
 	result, err := r.Execute(context.Background(), types.ToolCall{
-		ID: "call-12", Name: "subscription_toggle", Arguments: string(args),
+		ID: "call-12", Name: "subscription_upsert", Arguments: string(args),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !result.IsError {
-		t.Fatal("expected IsError for toggling nonexistent")
+	if result.IsError {
+		t.Fatalf("unexpected error: %s", result.Content)
+	}
+	if !strings.Contains(result.Content, "created") {
+		t.Errorf("expected 'created' for upserting new subscription, got: %s", result.Content)
 	}
 }
 
@@ -366,7 +369,7 @@ func TestSubscriptionToggleInvalidArgs(t *testing.T) {
 	RegisterSubscriptionTools(r, br)
 
 	result, err := r.Execute(context.Background(), types.ToolCall{
-		ID: "call-13", Name: "subscription_toggle", Arguments: `not json`,
+		ID: "call-13", Name: "subscription_upsert", Arguments: `not json`,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -5,7 +5,7 @@ All notable changes to Dolphin will be documented in this file.
 ## [Unreleased]
 
 ### Changed
-- MCP 从 2025-03-26 草案升级到 2025-11-25 Streamable HTTP 规范
+- 合并 cron_delay→cron_upsert, subscription_toggle→subscription_upsert，内建工具 27→25
 - spawner 子进程 workmode 设为 yolo，自动禁用所有非 A2A transport
 - 修复 golangci-lint gci/gosec 警告
 

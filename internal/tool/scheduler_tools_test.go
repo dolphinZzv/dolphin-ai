@@ -37,7 +37,7 @@ func TestRegisterSchedulerTools(t *testing.T) {
 	expected := map[string]bool{
 		"cron_upsert": false,
 		"cron_list":   false,
-		"cron_delay":  false,
+	
 	}
 
 	for _, d := range defs {
@@ -298,7 +298,7 @@ func TestSchedulerDelay(t *testing.T) {
 		"command": "echo delayed",
 	})
 	result, err := r.Execute(context.Background(), types.ToolCall{
-		ID: "call-9", Name: "cron_delay", Arguments: string(args),
+		ID: "call-9", Name: "cron_upsert", Arguments: string(args),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -331,7 +331,7 @@ func TestSchedulerDelayInvalidDuration(t *testing.T) {
 		"command": "echo bad",
 	})
 	result, err := r.Execute(context.Background(), types.ToolCall{
-		ID: "call-10", Name: "cron_delay", Arguments: string(args),
+		ID: "call-10", Name: "cron_upsert", Arguments: string(args),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -348,7 +348,7 @@ func TestSchedulerDelayInvalidArgs(t *testing.T) {
 	RegisterSchedulerTools(r, sched)
 
 	result, err := r.Execute(context.Background(), types.ToolCall{
-		ID: "call-11", Name: "cron_delay", Arguments: `not json`,
+		ID: "call-11", Name: "cron_upsert", Arguments: `not json`,
 	})
 	if err != nil {
 		t.Fatal(err)

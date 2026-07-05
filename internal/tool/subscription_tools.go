@@ -22,11 +22,10 @@ func RegisterSubscriptionTools(r *Registry, br *brain.Brain) {
 			"event_pattern": {"type": "string", "description": "Event type glob, e.g. llm.*, file.*, *"},
 			"filter_path": {"type": "string", "description": "Optional path glob filter (for file.* events)"},
 			"content": {"type": "string", "description": "Message to send to the LLM when triggered"},
-			"enabled": {"type": "boolean"}
+			"enabled": {"type": "boolean", "description": "Enable or disable the subscription"}
 		},
 		"required": ["name"]
 	}`)
-	toggleSchema := json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"},"enabled":{"type":"boolean"}},"required":["name","enabled"]}`)
 
 	r.RegisterBuiltin("subscriptions_list", i18n.T("tool.subscription_list_desc"), listSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 		subs, err := brain.ListSubscriptions(ctx, br)
@@ -73,7 +72,7 @@ func RegisterSubscriptionTools(r *Registry, br *brain.Brain) {
 
 		existing, err := brain.ReadSubscription(ctx, br, req.Name)
 		if err == nil && existing != nil {
-			// Update existing.
+			// Update existing — merge all non-empty fields, including toggle.
 			if req.Description != "" {
 				existing.Description = req.Description
 			}
@@ -92,16 +91,23 @@ func RegisterSubscriptionTools(r *Registry, br *brain.Brain) {
 			if err := brain.WriteSubscription(ctx, br, *existing); err != nil {
 				return &types.ToolResult{Content: "failed: " + err.Error(), IsError: true}, nil
 			}
-			return &types.ToolResult{Content: fmt.Sprintf("subscription %q updated", req.Name)}, nil
+			status := "enabled"
+			if !existing.Enabled {
+				status = "disabled"
+			}
+			return &types.ToolResult{Content: fmt.Sprintf("subscription %q updated (%s)", req.Name, status)}, nil
 		}
 
-		// Create new.
+		// Create new — default enabled=true.
 		sub := brain.Subscription{
 			Name:         req.Name,
 			Description:  req.Description,
 			EventPattern: req.EventPattern,
 			Enabled:      true,
 			Content:      req.Content,
+		}
+		if req.Enabled != nil {
+			sub.Enabled = *req.Enabled
 		}
 		if req.FilterPath != "" {
 			sub.Filters = brain.SubscriptionFilter{Path: req.FilterPath}
@@ -110,28 +116,5 @@ func RegisterSubscriptionTools(r *Registry, br *brain.Brain) {
 			return &types.ToolResult{Content: "failed: " + err.Error(), IsError: true}, nil
 		}
 		return &types.ToolResult{Content: fmt.Sprintf("subscription %q created", req.Name)}, nil
-	})
-
-	r.RegisterBuiltin("subscription_toggle", i18n.T("tool.subscription_toggle_desc"), toggleSchema, func(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
-		var req struct {
-			Name    string `json:"name"`
-			Enabled bool   `json:"enabled"`
-		}
-		if err := json.Unmarshal(args, &req); err != nil {
-			return &types.ToolResult{Content: "invalid args: " + err.Error(), IsError: true}, nil
-		}
-		existing, err := brain.ReadSubscription(ctx, br, req.Name)
-		if err != nil {
-			return &types.ToolResult{Content: fmt.Sprintf("subscription %q not found", req.Name), IsError: true}, nil
-		}
-		existing.Enabled = req.Enabled
-		if err := brain.WriteSubscription(ctx, br, *existing); err != nil {
-			return &types.ToolResult{Content: "failed to toggle subscription: " + err.Error(), IsError: true}, nil
-		}
-		status := "enabled"
-		if !req.Enabled {
-			status = "disabled"
-		}
-		return &types.ToolResult{Content: fmt.Sprintf("subscription %q %s", req.Name, status)}, nil
 	})
 }

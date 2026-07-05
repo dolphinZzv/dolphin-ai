@@ -50,15 +50,8 @@ func init() {
 			"skill_delete_failed": "failed to delete: %s",
 
 			// scheduler tools
-			"scheduler_create_desc": "Create a scheduled task. Args: {name, schedule, command}",
-			"scheduler_list_desc":   "List all scheduled tasks with their status",
-			"scheduler_delete_desc": "Delete a scheduled task by ID. Args: {id}",
-			"scheduler_delay_desc":  "Schedule a one-shot delayed task. Args: {name, delay, command}",
-			"scheduler_create_fail": "failed to create task: %s",
-			"scheduler_created":     "task %q created (id: %s)",
-			"scheduler_none":        "no scheduled tasks",
-			"scheduler_delete_fail": "failed to delete: %s",
-			"scheduler_deleted":     "task deleted",
+			"cron_upsert_desc": "Create, update, or delete a scheduled task. Use {name, schedule, command} for recurring, {name, delay, command} for one-shot, or only {name} to delete.",
+			"cron_list_desc":   "List all scheduled tasks with their status",
 
 			// meta MCP catalog
 			"mcp_search_desc": "Search the MCP catalog for servers matching a query. Args: {query}",
@@ -72,8 +65,7 @@ func init() {
 
 			// subscription tools
 			"subscription_list_desc":   "List all subscriptions with their status and event patterns",
-			"subscription_upsert_desc": "Create, update, or delete a subscription by name. If only name is provided, deletes. Args: {name, event_pattern?, description?, filter_path?, content?, enabled?}",
-			"subscription_toggle_desc": "Enable or disable a subscription. Args: {name, enabled}",
+			"subscription_upsert_desc": "Create, update, enable/disable, or delete a subscription by name. If only name is provided, deletes. Use {enabled: true/false} to toggle. Args: {name, event_pattern?, description?, filter_path?, content?, enabled?}",
 
 			// skill upsert
 			"skill_upsert_desc": "Create, update, or delete a skill by name. If only name is provided, deletes. Args: {name, description?, prompt?, tools?, enabled?}",
@@ -137,15 +129,8 @@ func init() {
 			"skill_delete_failed": "删除失败: %s",
 
 			// scheduler tools
-			"scheduler_create_desc": "创建定时任务。参数: {name, schedule, command}",
-			"scheduler_list_desc":   "列出所有定时任务及其状态",
-			"scheduler_delete_desc": "按 ID 删除定时任务。参数: {id}",
-			"scheduler_delay_desc":  "创建一次性延迟任务。参数: {name, delay, command}",
-			"scheduler_create_fail": "创建任务失败: %s",
-			"scheduler_created":     "任务 %q 已创建（ID: %s）",
-			"scheduler_none":        "没有定时任务",
-			"scheduler_delete_fail": "删除失败: %s",
-			"scheduler_deleted":     "任务已删除",
+			"cron_upsert_desc": "创建、更新或删除定时任务。使用 {name, schedule, command} 创建周期性任务，{name, delay, command} 创建一次性任务，仅 {name} 删除。",
+			"cron_list_desc":   "列出所有定时任务及其状态",
 
 			// meta MCP catalog
 			"mcp_search_desc": "搜索 MCP 目录，查找匹配的服务器。参数: {query}",
@@ -159,8 +144,7 @@ func init() {
 
 			// subscription tools
 			"subscription_list_desc":   "列出所有订阅及其状态和事件模式",
-			"subscription_upsert_desc": "创建、更新或删除订阅。仅提供名称则删除。参数: {name, event_pattern?, description?, filter_path?, content?, enabled?}",
-			"subscription_toggle_desc": "启用或禁用订阅。参数: {name, enabled}",
+			"subscription_upsert_desc": "创建、更新、启禁或删除订阅。仅提供名称则删除。使用 {enabled: true/false} 切换状态。参数: {name, event_pattern?, description?, filter_path?, content?, enabled?}",
 
 			// skill upsert
 			"skill_upsert_desc": "创建、更新或删除技能。仅提供名称则删除。参数: {name, description?, prompt?, tools?, enabled?}",
