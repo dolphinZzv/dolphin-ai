@@ -37,7 +37,6 @@ func TestRegisterSchedulerTools(t *testing.T) {
 	expected := map[string]bool{
 		"cron_upsert": false,
 		"cron_list":   false,
-	
 	}
 
 	for _, d := range defs {

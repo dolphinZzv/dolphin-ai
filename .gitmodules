@@ -1,3 +1,6 @@
 [submodule "dep/glamour"]
 	path = dep/glamour
 	url = https://github.com/dolphinZzv/glamour.git
+[submodule "dep/chick"]
+	path = dep/chick
+	url = git@github.com:dolphinZzv/chick.git
