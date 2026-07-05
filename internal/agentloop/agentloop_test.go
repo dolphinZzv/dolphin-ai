@@ -1619,7 +1619,8 @@ func TestAgentLoopProcessTurnError(t *testing.T) {
 		cancel()
 		<-done
 
-		So(lastResult.Text, ShouldContainSubstring, "Error")
+		So(lastResult.Error, ShouldNotBeNil)
+		So(lastResult.Error.Error(), ShouldContainSubstring, "injected error")
 		So(lastResult.Done, ShouldBeTrue)
 	})
 }

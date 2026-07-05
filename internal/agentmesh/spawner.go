@@ -1,7 +1,6 @@
 package agentmesh
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -40,6 +39,7 @@ type AgentHandle struct {
 	Cmd      *exec.Cmd
 	WorkDir  string
 	HealthCh chan AgentStatus
+	waitDone chan struct{} // closed when cmd.Wait() returns
 	mu       sync.Mutex
 	status   AgentStatus
 }
@@ -162,7 +162,7 @@ func (s *Spawner) Spawn(ctx context.Context, spec AgentSpec) (*AgentHandle, erro
 	if err != nil {
 		return nil, fmt.Errorf("spawner: stdout pipe: %w", err)
 	}
-	var stderrBuf bytes.Buffer
+	var stderrBuf syncBuffer
 	cmd.Stderr = &stderrBuf
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("spawner: start: %w", err)
@@ -202,8 +202,12 @@ func (s *Spawner) Spawn(ctx context.Context, spec AgentSpec) (*AgentHandle, erro
 	s.spawned[handle.ID] = handle
 	s.mu.Unlock()
 
-	// Reap the process when it exits.
+	// Reap the process when it exits. Only this goroutine may call
+	// cmd.Wait(); Kill() waits on waitDone instead of calling Wait
+	// again, because concurrent Wait calls on the same Cmd race.
+	handle.waitDone = make(chan struct{})
 	go func() {
+		defer close(handle.waitDone)
 		_ = cmd.Wait()
 		handle.setStatus(AgentStopped)
 	}()
@@ -219,10 +223,8 @@ func (s *Spawner) Kill(h *AgentHandle) error {
 	// Force-kill the child process tree. exec.CommandContext already sends
 	// a kill signal when the context is done; this ensures cleanup.
 	_ = h.Cmd.Process.Kill()
-	waitCh := make(chan struct{})
-	go func() { _ = h.Cmd.Wait(); close(waitCh) }()
 	select {
-	case <-waitCh:
+	case <-h.waitDone:
 	case <-time.After(3 * time.Second):
 	}
 	s.mu.Lock()
@@ -435,4 +437,24 @@ func envSlice(m map[string]string) []string {
 		out = append(out, k+"="+v)
 	}
 	return out
+}
+
+// syncBuffer is a concurrency-safe buffer that implements io.Writer.
+// exec.Cmd writes to its Stderr writer from a background goroutine, so
+// reading the accumulated output requires synchronization.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }

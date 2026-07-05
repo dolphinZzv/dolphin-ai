@@ -2,12 +2,25 @@ package mcp
 
 import "encoding/json"
 
+// MCP Streamable HTTP protocol versions.
+const (
+	ProtocolVersion         = "2025-11-25"
+	ProtocolVersionFallback = "2025-03-26"
+)
+
 // jsonRPCRequest is a JSON-RPC 2.0 request.
 type jsonRPCRequest struct {
 	JSONRPC string `json:"jsonrpc"`
 	ID      int    `json:"id"`
 	Method  string `json:"method"`
 	Params  any    `json:"params,omitempty"`
+}
+
+// jsonRPCNotification is a JSON-RPC 2.0 notification (server→client, no id).
+type jsonRPCNotification struct {
+	JSONRPC string          `json:"jsonrpc"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params,omitempty"`
 }
 
 // jsonRPCError is a JSON-RPC 2.0 error object.
