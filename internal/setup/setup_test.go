@@ -1018,7 +1018,6 @@ func TestLoadTransportConfigs_dingtalk(t *testing.T) {
 	}
 }
 
-
 func TestLoadTransportConfigs_wework(t *testing.T) {
 	cfg := config.LoadConfigFromMap(map[string]any{
 		"wework.enabled":    true,
@@ -1127,7 +1126,6 @@ func TestLoadTransportConfigs_weworkEnvFallback(t *testing.T) {
 		t.Errorf("expected wework transport, got %v", tcs)
 	}
 }
-
 
 // ---------------------------------------------------------------------------
 // loadMCPServers
