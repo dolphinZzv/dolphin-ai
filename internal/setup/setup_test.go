@@ -1278,6 +1278,146 @@ func TestLoadMCPServers_iterationBreak(t *testing.T) {
 	loadMCPServers(cfg, reg, logger)
 }
 
+func TestLoadMCPServers_builtinNewFormat_registerAll(t *testing.T) {
+	cfg := config.LoadConfigFromMap(map[string]any{
+		"mcp_servers.0.name":    "builtin",
+		"mcp_servers.0.type":    "builtin",
+		"mcp_servers.0.enabled": true,
+	})
+	reg := tool.NewRegistry()
+	logger, _ := zap.NewDevelopment()
+	loadMCPServers(cfg, reg, logger)
+
+	defs, err := reg.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make(map[string]bool)
+	for _, d := range defs {
+		names[d.Name] = true
+	}
+	if !names["shell"] {
+		t.Error("expected shell to be registered")
+	}
+	if !names["web_search"] {
+		t.Error("expected web_search to be registered")
+	}
+}
+
+func TestLoadMCPServers_builtinNewFormat_whitelist(t *testing.T) {
+	cfg := config.LoadConfigFromMap(map[string]any{
+		"mcp_servers.0.name":            "builtin",
+		"mcp_servers.0.type":            "builtin",
+		"mcp_servers.0.enabled":         true,
+		"mcp_servers.0.tools.0.name":    "shell",
+		"mcp_servers.0.tools.0.enabled": true,
+	})
+	reg := tool.NewRegistry()
+	logger, _ := zap.NewDevelopment()
+	loadMCPServers(cfg, reg, logger)
+
+	defs, err := reg.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make(map[string]bool)
+	for _, d := range defs {
+		names[d.Name] = true
+	}
+	if !names["shell"] {
+		t.Error("expected shell to be registered")
+	}
+	if names["web_search"] {
+		t.Error("expected web_search NOT to be registered (whitelist)")
+	}
+}
+
+func TestLoadMCPServers_builtinNewFormat_withSSH(t *testing.T) {
+	cfg := config.LoadConfigFromMap(map[string]any{
+		"mcp_servers.0.name":            "builtin",
+		"mcp_servers.0.type":            "builtin",
+		"mcp_servers.0.enabled":         true,
+		"mcp_servers.0.tools.0.name":    "shell",
+		"mcp_servers.0.tools.0.enabled": true,
+		"mcp_servers.0.tools.0.host":    "192.168.1.1",
+		"mcp_servers.0.tools.0.user":    "testuser",
+	})
+	reg := tool.NewRegistry()
+	logger, _ := zap.NewDevelopment()
+	loadMCPServers(cfg, reg, logger)
+
+	defs, err := reg.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shellDesc string
+	for _, d := range defs {
+		if d.Name == "shell" {
+			shellDesc = d.Description
+			break
+		}
+	}
+	if shellDesc == "" {
+		t.Fatal("shell not registered")
+	}
+	if !strings.Contains(shellDesc, "192.168.1.1") {
+		t.Errorf("expected SSH host in description, got: %s", shellDesc)
+	}
+}
+
+func TestLoadMCPServers_builtinNewFormat_shellAlias(t *testing.T) {
+	cfg := config.LoadConfigFromMap(map[string]any{
+		"mcp_servers.0.name":            "builtin",
+		"mcp_servers.0.type":            "builtin",
+		"mcp_servers.0.enabled":         true,
+		"mcp_servers.0.tools.0.name":    "shell-prod",
+		"mcp_servers.0.tools.0.enabled": true,
+		"mcp_servers.0.tools.0.host":    "prod.example.com",
+		"mcp_servers.0.tools.0.user":    "deploy",
+	})
+	reg := tool.NewRegistry()
+	logger, _ := zap.NewDevelopment()
+	loadMCPServers(cfg, reg, logger)
+
+	defs, err := reg.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, d := range defs {
+		if d.Name == "shell-prod" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Error("expected shell-prod alias to be registered")
+	}
+}
+
+func TestLoadMCPServers_builtinNewFormat_emptyTools_oldFormatFallback(t *testing.T) {
+	// Old format should still work alongside the new.
+	cfg := config.LoadConfigFromMap(map[string]any{
+		"mcp_servers.0.name":    "web_search",
+		"mcp_servers.0.type":    "builtin",
+		"mcp_servers.0.enabled": true,
+	})
+	reg := tool.NewRegistry()
+	logger, _ := zap.NewDevelopment()
+	loadMCPServers(cfg, reg, logger)
+
+	defs, err := reg.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range defs {
+		if d.Name == "web_search" {
+			return
+		}
+	}
+	t.Error("expected web_search to be registered via old format")
+}
+
 // ---------------------------------------------------------------------------
 // LLMBootstrapper Bootstrap
 // ---------------------------------------------------------------------------

@@ -134,9 +134,20 @@ func loadMCPServers(cfg *config.Config, reg *tool.Registry, logger *zap.Logger) 
 		mtype := cfg.GetString(prefix + ".type")
 
 		if mtype == "builtin" {
-			// New format: name: builtin, tools: [{name: shell, ...}, ...]
-			if toolsPrefix := prefix + ".tools"; cfg.GetString(toolsPrefix+".0.name") != "" {
+			toolsPrefix := prefix + ".tools"
+			hasTools := cfg.GetString(toolsPrefix+".0.name") != ""
+
+			// If tools array has entries, whitelist mode.
+			if hasTools {
 				registerBuiltinTools(cfg, toolsPrefix, builtinHandlers, builtinDescs, builtinSchemas, reg, logger)
+				continue
+			}
+
+			// If name is "builtin" (new format without tools) or name is a
+			// builtin handler name (old format), register accordingly.
+			if name == "builtin" {
+				// New format without tools: register all builtins.
+				registerAllBuiltins(builtinHandlers, builtinDescs, builtinSchemas, reg, logger)
 				continue
 			}
 
@@ -243,6 +254,22 @@ func loadMCPServers(cfg *config.Config, reg *tool.Registry, logger *zap.Logger) 
 	}
 }
 
+// registerAllBuiltins registers every known builtin handler with no overrides.
+func registerAllBuiltins(
+	handlers map[string]tool.BuiltinHandler,
+	descs map[string]string, schemas map[string]json.RawMessage,
+	reg *tool.Registry, logger *zap.Logger,
+) {
+	for name, handler := range handlers {
+		desc := descs[name]
+		if desc == "" {
+			desc = name
+		}
+		reg.RegisterBuiltin(name, desc, schemas[name], handler)
+		logger.Info("registered builtin tool", zap.String("name", name))
+	}
+}
+
 // readShellDefaults extracts SSH connection parameters from MCP server config.
 func readShellDefaults(cfg *config.Config, prefix string) tool.ShellDefaults {
 	return tool.ShellDefaults{
@@ -254,79 +281,51 @@ func readShellDefaults(cfg *config.Config, prefix string) tool.ShellDefaults {
 	}
 }
 
-// registerBuiltinTools registers builtin tools from a new-format builtin entry.
-// If the tools list is non-empty, only listed tools are registered (whitelist).
-// If empty, all builtin tools are registered with no per-tool overrides.
+// registerBuiltinTools registers builtin tools from a tools whitelist.
+// Only tools in the list are registered; SSH config is per-tool.
 func registerBuiltinTools(
 	cfg *config.Config, toolsPrefix string,
 	handlers map[string]tool.BuiltinHandler,
 	descs map[string]string, schemas map[string]json.RawMessage,
 	reg *tool.Registry, logger *zap.Logger,
 ) {
-	// Collect listed tool names and their SSH configs.
-	type toolEntry struct {
-		name    string
-		enabled bool
-		ssh     tool.ShellDefaults
-	}
-	var entries []toolEntry
 	for j := 0; ; j++ {
 		tp := toolsPrefix + "." + strconv.Itoa(j)
 		tname := cfg.GetString(tp + ".name")
 		if tname == "" {
 			break
 		}
-		entries = append(entries, toolEntry{
-			name:    tname,
-			enabled: cfg.GetBool(tp + ".enabled"),
-			ssh:     readShellDefaults(cfg, tp),
-		})
-	}
-
-	// No tools listed → register all builtins with no overrides.
-	if len(entries) == 0 {
-		for name, handler := range handlers {
-			desc := descs[name]
-			if desc == "" {
-				desc = name
-			}
-			reg.RegisterBuiltin(name, desc, schemas[name], handler)
-			logger.Info("registered builtin tool", zap.String("name", name))
-		}
-		return
-	}
-
-	// Whitelist: register only listed tools.
-	for _, entry := range entries {
-		if !entry.enabled {
+		if !cfg.GetBool(tp + ".enabled") {
 			continue
 		}
-		handler, ok := handlers[entry.name]
+		ssh := readShellDefaults(cfg, tp)
+
+		handler, ok := handlers[tname]
 		if ok {
-			if entry.name == "shell" && entry.ssh.IsRemote() {
-				handler = tool.ShellWithDefaults(nil, entry.ssh)
+			if tname == "shell" && ssh.IsRemote() {
+				handler = tool.ShellWithDefaults(nil, ssh)
 				logger.Info("shell SSH config loaded",
-					zap.String("host", entry.ssh.Host),
-					zap.String("user", entry.ssh.User),
+					zap.String("host", ssh.Host),
+					zap.String("user", ssh.User),
 				)
 			}
-			desc := descs[entry.name]
+			desc := descs[tname]
 			if desc == "" {
-				desc = entry.name
+				desc = tname
 			}
-			desc += entry.ssh.DescSuffix()
-			reg.RegisterBuiltin(entry.name, desc, schemas[entry.name], handler)
-			logger.Info("registered builtin tool", zap.String("name", entry.name))
+			desc += ssh.DescSuffix()
+			reg.RegisterBuiltin(tname, desc, schemas[tname], handler)
+			logger.Info("registered builtin tool", zap.String("name", tname))
 			continue
 		}
-		if strings.HasPrefix(entry.name, "shell-") && entry.ssh.IsRemote() {
-			handler := tool.ShellWithDefaults(nil, entry.ssh)
-			desc := descs["shell"] + entry.ssh.DescSuffix()
-			reg.RegisterBuiltin(entry.name, desc, schemas["shell"], handler)
-			logger.Info("registered builtin tool (remote shell)", zap.String("name", entry.name))
+		if strings.HasPrefix(tname, "shell-") && ssh.IsRemote() {
+			handler := tool.ShellWithDefaults(nil, ssh)
+			desc := descs["shell"] + ssh.DescSuffix()
+			reg.RegisterBuiltin(tname, desc, schemas["shell"], handler)
+			logger.Info("registered builtin tool (remote shell)", zap.String("name", tname))
 			continue
 		}
-		logger.Warn("unknown builtin tool", zap.String("name", entry.name))
+		logger.Warn("unknown builtin tool", zap.String("name", tname))
 	}
 }
 
