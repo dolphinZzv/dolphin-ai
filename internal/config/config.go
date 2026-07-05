@@ -15,11 +15,14 @@ import (
 
 // Config provides dot-notation access to configuration values.
 type Config struct {
-	values map[string]any
+	values       map[string]any
+	configPath   string // path to the config file (empty when loaded from map)
+	configFormat string // "yaml" or "json"
 }
 
 func LoadConfig(path string) (*Config, error) {
 	cfg := defaultConfig()
+	cfg.configPath = path
 
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -28,10 +31,12 @@ func LoadConfig(path string) (*Config, error) {
 	var raw map[string]any
 	switch ext := filepath.Ext(path); ext {
 	case ".json":
+		cfg.configFormat = "json"
 		if err := json.Unmarshal(data, &raw); err != nil {
 			return nil, fmt.Errorf("config: parse %s: %w", path, err)
 		}
 	default:
+		cfg.configFormat = "yaml"
 		if err := yaml.Unmarshal(data, &raw); err != nil {
 			return nil, fmt.Errorf("config: parse %s: %w", path, err)
 		}
@@ -362,4 +367,108 @@ func (c *Config) applyEnvOverrides() {
 			c.values[dotKey] = envVal
 		}
 	}
+}
+
+// MCPToolEntry is a simplified tool description for config file write-back.
+type MCPToolEntry struct {
+	Name    string `yaml:"name" json:"name"`
+	Enabled bool   `yaml:"enabled" json:"enabled"`
+}
+
+// WriteMCPServerTools writes the discovered tool list for an MCP server back
+// to the config file. If configPath is empty (loaded from map), this is a no-op.
+func (c *Config) WriteMCPServerTools(serverName string, tools []MCPToolEntry) error {
+	if c.configPath == "" || len(tools) == 0 {
+		return nil
+	}
+
+	data, err := os.ReadFile(c.configPath)
+	if err != nil {
+		return fmt.Errorf("config: read %s: %w", c.configPath, err)
+	}
+
+	switch c.configFormat {
+	case "json":
+		return c.writeJSONTools(data, serverName, tools)
+	default:
+		return c.writeYAMLTools(data, serverName, tools)
+	}
+}
+
+func (c *Config) writeYAMLTools(data []byte, serverName string, tools []MCPToolEntry) error {
+	var doc map[string]any
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return fmt.Errorf("config: parse yaml: %w", err)
+	}
+	servers, ok := doc["mcp_servers"].([]any)
+	if !ok {
+		return fmt.Errorf("config: mcp_servers is not a list")
+	}
+	for i, s := range servers {
+		entry, ok := s.(map[string]any)
+		if !ok {
+			continue
+		}
+		if name, _ := entry["name"].(string); name != serverName {
+			continue
+		}
+		toolList := make([]map[string]any, 0, len(tools))
+		for _, t := range tools {
+			toolList = append(toolList, map[string]any{
+				"name":    t.Name,
+				"enabled": t.Enabled,
+			})
+		}
+		entry["tools"] = toolList
+		servers[i] = entry
+		doc["mcp_servers"] = servers
+		out, err := yaml.Marshal(doc)
+		if err != nil {
+			return fmt.Errorf("config: marshal yaml: %w", err)
+		}
+		if err := os.WriteFile(c.configPath, out, 0600); err != nil {
+			return fmt.Errorf("config: write %s: %w", c.configPath, err)
+		}
+		return nil
+	}
+	return fmt.Errorf("config: mcp_servers entry %q not found", serverName)
+}
+
+func (c *Config) writeJSONTools(data []byte, serverName string, tools []MCPToolEntry) error {
+	var doc map[string]any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return fmt.Errorf("config: parse json: %w", err)
+	}
+	servers, ok := doc["mcp_servers"].([]any)
+	if !ok {
+		return fmt.Errorf("config: mcp_servers is not a list")
+	}
+	for i, s := range servers {
+		entry, ok := s.(map[string]any)
+		if !ok {
+			continue
+		}
+		if name, _ := entry["name"].(string); name != serverName {
+			continue
+		}
+		toolList := make([]map[string]any, 0, len(tools))
+		for _, t := range tools {
+			toolList = append(toolList, map[string]any{
+				"name":    t.Name,
+				"enabled": t.Enabled,
+			})
+		}
+		entry["tools"] = toolList
+		servers[i] = entry
+		doc["mcp_servers"] = servers
+		out, err := json.MarshalIndent(doc, "", "  ")
+		if err != nil {
+			return fmt.Errorf("config: marshal json: %w", err)
+		}
+		if err := os.WriteFile(c.configPath, out, 0600); err != nil {
+			return fmt.Errorf("config: write %s: %w", c.configPath, err)
+		}
+		return nil
+	}
+	return fmt.Errorf("config: mcp_servers entry %q not found", serverName)
 }

@@ -205,6 +205,18 @@ func loadMCPServers(cfg *config.Config, reg *tool.Registry, logger *zap.Logger) 
 					zap.String("url", url),
 					zap.Int("tools", count),
 				)
+				// Write discovered tools back to config file.
+				if defs, _ := ac.List(context.Background()); len(defs) > 0 {
+					tools := make([]config.MCPToolEntry, len(defs))
+					for i, d := range defs {
+						tools[i] = config.MCPToolEntry{Name: d.Name, Enabled: true}
+					}
+					if err := cfg.WriteMCPServerTools(name, tools); err != nil {
+						logger.Warn("failed to write MCP tools to config", zap.Error(err))
+					} else {
+						logger.Info("MCP tools written to config", zap.String("name", name), zap.Int("count", len(tools)))
+					}
+				}
 			})
 			reg.AddNamedSource(name, ac)
 			logger.Info("registered async MCP server (url)",
@@ -244,6 +256,18 @@ func loadMCPServers(cfg *config.Config, reg *tool.Registry, logger *zap.Logger) 
 					zap.String("command", cmd),
 					zap.Int("tools", count),
 				)
+				// Write discovered tools back to config file.
+				if defs, _ := ac.List(context.Background()); len(defs) > 0 {
+					tools := make([]config.MCPToolEntry, len(defs))
+					for i, d := range defs {
+						tools[i] = config.MCPToolEntry{Name: d.Name, Enabled: true}
+					}
+					if err := cfg.WriteMCPServerTools(name, tools); err != nil {
+						logger.Warn("failed to write MCP tools to config", zap.Error(err))
+					} else {
+						logger.Info("MCP tools written to config", zap.String("name", name), zap.Int("count", len(tools)))
+					}
+				}
 			})
 			reg.AddNamedSource(name, ac)
 			logger.Info("registered async stdio MCP server",

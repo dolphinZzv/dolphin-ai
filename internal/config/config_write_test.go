@@ -1,0 +1,122 @@
+package config
+
+import (
+	"os"
+	"testing"
+)
+
+func TestWriteYAMLTools_Format(t *testing.T) {
+	in := []byte(`mcp_servers:
+  - name: builtin
+    type: builtin
+    tools:
+      - name: web_search
+        enabled: true
+  - name: chick
+    url: http://example.com/mcp
+    headers:
+      Authorization: "Bearer xxx"
+`)
+
+	c := &Config{configFormat: "yaml", configPath: "/tmp/test_writemcp.yaml"}
+	defer os.Remove(c.configPath)
+
+	// Write input to temp file.
+	os.WriteFile(c.configPath, in, 0600)
+
+	tools := []MCPToolEntry{
+		{Name: "chick_search", Enabled: true},
+		{Name: "chick_analyze", Enabled: true},
+	}
+	if err := c.WriteMCPServerTools("chick", tools); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := os.ReadFile(c.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("Output:\n%s", string(out))
+
+	// Verify it contains the tools.
+	if !contains(string(out), "chick_search") {
+		t.Error("output missing chick_search")
+	}
+	if !contains(string(out), "chick_analyze") {
+		t.Error("output missing chick_analyze")
+	}
+	if !contains(string(out), "enabled: true") {
+		t.Error("output missing enabled")
+	}
+}
+
+func TestWriteJSONTools_Format(t *testing.T) {
+	in := []byte(`{"mcp_servers":[{"name":"chick","url":"http://example.com/mcp"}]}`)
+
+	c := &Config{configFormat: "json", configPath: "/tmp/test_writemcp.json"}
+	defer os.Remove(c.configPath)
+
+	os.WriteFile(c.configPath, in, 0600)
+
+	tools := []MCPToolEntry{
+		{Name: "chick_search", Enabled: true},
+		{Name: "chick_analyze", Enabled: false},
+	}
+	if err := c.WriteMCPServerTools("chick", tools); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := os.ReadFile(c.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("Output:\n%s", string(out))
+
+	if !contains(string(out), "chick_search") {
+		t.Error("output missing chick_search")
+	}
+	if !contains(string(out), `"enabled": true`) {
+		t.Error("output missing enabled")
+	}
+}
+
+func TestWriteMCPServerTools_NotFound(t *testing.T) {
+	c := &Config{configFormat: "yaml", configPath: "/tmp/test_nonexist.yaml"}
+	defer os.Remove(c.configPath)
+
+	os.WriteFile(c.configPath, []byte(`mcp_servers: []`), 0600)
+
+	err := c.WriteMCPServerTools("nonexistent", []MCPToolEntry{{Name: "t", Enabled: true}})
+	if err == nil {
+		t.Fatal("expected error for missing server entry")
+	}
+}
+
+func TestWriteMCPServerTools_NoConfigPath(t *testing.T) {
+	c := &Config{} // no configPath
+	err := c.WriteMCPServerTools("test", []MCPToolEntry{{Name: "t", Enabled: true}})
+	if err != nil {
+		t.Fatalf("expected no-op, got: %v", err)
+	}
+}
+
+func TestWriteMCPServerTools_EmptyTools(t *testing.T) {
+	c := &Config{configPath: "/tmp/test.yaml"}
+	err := c.WriteMCPServerTools("test", nil)
+	if err != nil {
+		t.Fatalf("expected no-op for empty tools, got: %v", err)
+	}
+}
+
+func contains(s, substr string) bool {
+	return len(s) > 0 && len(substr) > 0 && len(s) >= len(substr) && searchStr(s, substr)
+}
+
+func searchStr(s, substr string) bool {
+	for i := 0; i <= len(s)-len(substr); i++ {
+		if s[i:i+len(substr)] == substr {
+			return true
+		}
+	}
+	return false
+}
