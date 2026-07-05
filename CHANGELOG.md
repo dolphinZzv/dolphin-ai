@@ -6,6 +6,7 @@ All notable changes to Dolphin will be documented in this file.
 
 ### Changed
 - 合并 cron_delay→cron_upsert, subscription_toggle→subscription_upsert，内建工具 27→25
+- builtin 工具配置改为 name:builtin + tools 数组：tools 省略=全部启用，列出=白名单，SSH 配在工具级
 - spawner 子进程 workmode 设为 yolo，自动禁用所有非 A2A transport
 - 修复 golangci-lint gci/gosec 警告
 
