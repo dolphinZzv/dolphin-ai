@@ -22,9 +22,9 @@ import (
 type AgentSpec struct {
 	Name         string
 	Capabilities []string
-	Model        string            // empty = inherit parent
-	Workspace    string            // empty = temp dir
-	MaxRounds    int               // 0 = inherit
+	Model        string // empty = inherit parent
+	Workspace    string // empty = temp dir
+	MaxRounds    int    // 0 = inherit
 	AllowedTools []string
 	DeniedTools  []string
 	Env          map[string]string
@@ -67,8 +67,8 @@ func (h *AgentHandle) setStatus(s AgentStatus) {
 // + overridden), execs the dolphin binary, waits for the child to print its
 // listen address on stdout, then registers the child with the AgentMesh.
 type Spawner struct {
-	binPath string          // dolphin binary path
-	baseCfg *config.Config  // parent config (template)
+	binPath string         // dolphin binary path
+	baseCfg *config.Config // parent config (template)
 	logger  *zap.Logger
 
 	mu      sync.Mutex
@@ -115,11 +115,11 @@ func (m *AgentMesh) SpawnAndDelegate(ctx context.Context, spec AgentSpec, task s
 	defer m.Deregister(handle.Card.Name)
 
 	payload := DelegatePayload{
-		Task:             task,
-		ParentSessionID:  sessionIDFromCtx(ctx),
-		DelegationDepth:  depthFromCtx(ctx) + 1,
-		PreferredAgent:   handle.Card.Name,
-		Timeout:          "0",
+		Task:            task,
+		ParentSessionID: sessionIDFromCtx(ctx),
+		DelegationDepth: depthFromCtx(ctx) + 1,
+		PreferredAgent:  handle.Card.Name,
+		Timeout:         "0",
 	}
 	return m.Delegate(ctx, payload)
 }
@@ -156,7 +156,7 @@ func (s *Spawner) Spawn(ctx context.Context, spec AgentSpec) (*AgentHandle, erro
 	// readListenAddr deadline. Using exec.CommandContext(rctx) would kill
 	// the child when Spawn returns and rctx is cancelled.
 	cmd := exec.CommandContext(ctx, s.binPath, "--config", cfgPath) //nolint:gosec // binPath and cfgPath are controlled by the spawner
-	cmd.Dir = spec.Workspace // isolate CWD so CLAUDE.md / AGENTS.md won't leak from parent
+	cmd.Dir = spec.Workspace                                        // isolate CWD so CLAUDE.md / AGENTS.md won't leak from parent
 	cmd.Env = append(os.Environ(), envSlice(spec.Env)...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

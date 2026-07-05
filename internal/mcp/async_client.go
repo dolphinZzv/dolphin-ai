@@ -43,11 +43,11 @@ type AsyncClient struct {
 	onNotify  func(notification jsonRPCNotification)
 
 	// Reconnection settings.
-	reconnect           bool
+	reconnect            bool
 	maxReconnectAttempts int           // 0 = unlimited, default 3
-	reconnectBackoff    time.Duration  // initial backoff, default 1s
-	maxReconnectBackoff time.Duration  // cap, default 30s
-	attempts            int
+	reconnectBackoff     time.Duration // initial backoff, default 1s
+	maxReconnectBackoff  time.Duration // cap, default 30s
+	attempts             int
 
 	// Last-Event-ID for resume after reconnect.
 	lastEventID string
@@ -81,11 +81,11 @@ func WithLastEventID(id string) AsyncClientOption {
 // connection succeeds (useful for logging).
 func NewAsyncClient(connector Connector, opts ...AsyncClientOption) *AsyncClient {
 	a := &AsyncClient{
-		state:               asyncIdle,
-		connector:           connector,
+		state:                asyncIdle,
+		connector:            connector,
 		maxReconnectAttempts: 3,
-		reconnectBackoff:    1 * time.Second,
-		maxReconnectBackoff: 30 * time.Second,
+		reconnectBackoff:     1 * time.Second,
+		maxReconnectBackoff:  30 * time.Second,
 	}
 	for _, opt := range opts {
 		opt(a)

@@ -136,11 +136,11 @@ type sseEvent struct {
 
 // sessionState holds per-session state for a connected MCP client.
 type sessionState struct {
-	createdAt   time.Time
-	notifyCh    chan jsonRPCNotification
-	streamID    string // per-session stream identifier for event ID scoping
-	events      []sseEvent
-	eventsMu    sync.Mutex
+	createdAt time.Time
+	notifyCh  chan jsonRPCNotification
+	streamID  string // per-session stream identifier for event ID scoping
+	events    []sseEvent
+	eventsMu  sync.Mutex
 }
 
 // HTTPServerOption configures an HTTPServer.
