@@ -330,8 +330,8 @@ func registerBuiltinTools(
 }
 
 // readShellDefaultsFromServers scans mcp_servers for the named entry and
-// returns its SSH defaults. Used by bootstrappers that need to look up a
-// specific server without iterating the full list.
+// returns its SSH defaults. It searches both the old format (name: shell) and
+// the new format (name: builtin → tools[{name: shell}]).
 func readShellDefaultsFromServers(cfg *config.Config, targetName string) tool.ShellDefaults {
 	for i := 0; ; i++ {
 		prefix := "mcp_servers." + strconv.Itoa(i)
@@ -339,6 +339,21 @@ func readShellDefaultsFromServers(cfg *config.Config, targetName string) tool.Sh
 		if name == "" {
 			break
 		}
+		// New format: name: builtin → tools array.
+		if name == "builtin" && cfg.GetString(prefix+".type") == "builtin" {
+			for j := 0; ; j++ {
+				tp := prefix + ".tools." + strconv.Itoa(j)
+				tname := cfg.GetString(tp + ".name")
+				if tname == "" {
+					break
+				}
+				if tname == targetName {
+					return readShellDefaults(cfg, tp)
+				}
+			}
+			continue
+		}
+		// Old format: name: shell, type: builtin.
 		if name == targetName {
 			return readShellDefaults(cfg, prefix)
 		}
