@@ -899,7 +899,6 @@ func TestRegisterCommands(t *testing.T) {
 	})
 }
 
-
 func TestRegisterSubscriptionCmd(t *testing.T) {
 	Convey("RegisterSubscriptionCmd", t, func() {
 		mgr := session.NewManager(t.TempDir())

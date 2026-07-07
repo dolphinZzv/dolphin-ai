@@ -40,10 +40,10 @@ type SourceInfo struct {
 
 // Registry aggregates multiple tool sources including builtins and MCP clients.
 type Registry struct {
-	mu               sync.RWMutex
-	builtins         map[string]builtinTool
-	sources          []SourceInfo
-	disabledTools    map[string][]string // source name → disabled tool names
+	mu            sync.RWMutex
+	builtins      map[string]builtinTool
+	sources       []SourceInfo
+	disabledTools map[string][]string // source name → disabled tool names
 }
 
 func NewRegistry() *Registry {
