@@ -148,6 +148,8 @@ func loadMCPServers(cfg *config.Config, reg *tool.Registry, logger *zap.Logger) 
 			if name == "builtin" {
 				// New format without tools: register all builtins.
 				registerAllBuiltins(builtinHandlers, builtinDescs, builtinSchemas, reg, logger)
+				// Write full builtin tool list back to config.
+				writeBuiltinToolsToConfig(cfg, name, builtinHandlers, logger)
 				continue
 			}
 
@@ -275,6 +277,21 @@ func loadMCPServers(cfg *config.Config, reg *tool.Registry, logger *zap.Logger) 
 				zap.String("command", cmd),
 			)
 		}
+	}
+}
+
+// writeBuiltinToolsToConfig writes the list of available builtin tool names
+// back to the config file under the builtin entry. Existing per-tool settings
+// (SSH host/user/etc.) are preserved when a tool already exists in the config.
+func writeBuiltinToolsToConfig(cfg *config.Config, entryName string, handlers map[string]tool.BuiltinHandler, logger *zap.Logger) {
+	entries := make([]config.MCPToolEntry, 0, len(handlers))
+	for name := range handlers {
+		entries = append(entries, config.MCPToolEntry{Name: name, Enabled: true})
+	}
+	if err := cfg.WriteMCPServerTools(entryName, entries); err != nil {
+		logger.Warn("failed to write builtin tools to config", zap.Error(err))
+	} else {
+		logger.Info("builtin tools written to config", zap.Int("count", len(entries)))
 	}
 }
 
