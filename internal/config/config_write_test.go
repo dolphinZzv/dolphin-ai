@@ -154,6 +154,63 @@ func TestWriteMCPServerTools_EmptyTools(t *testing.T) {
 	}
 }
 
+func TestWriteYAMLTools_MergePreservesExistingFields(t *testing.T) {
+	// An existing config where the user manually set enabled:false and
+	// added SSH fields on a tool. Write-back must not overwrite these.
+	in := []byte(`mcp_servers:
+  - name: builtin
+    type: builtin
+    tools:
+      - name: shell
+        enabled: false
+        host: 192.168.1.1
+        user: jingdor
+      - name: web_search
+        enabled: true
+`)
+
+	c := &Config{configFormat: "yaml", configPath: "/tmp/test_writemcp_merge.yaml"}
+	defer os.Remove(c.configPath)
+	os.WriteFile(c.configPath, in, 0600)
+
+	// Simulate: server now also has a new "foo" tool + "shell" still exists.
+	tools := []MCPToolEntry{
+		{Name: "shell", Enabled: true},      // ← should NOT overwrite enabled:false + SSH
+		{Name: "web_search", Enabled: true}, // ← already enabled:true, unchanged
+		{Name: "new_tool", Enabled: true},   // ← new, should be added
+	}
+	if err := c.WriteMCPServerTools("builtin", tools); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := os.ReadFile(c.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("Output (merge):\n%s", string(out))
+
+	// shell must keep enabled: false and SSH fields.
+	if !contains(string(out), "enabled: false") {
+		t.Error("shell enabled:false was overwritten to true")
+	}
+	if !contains(string(out), "host: 192.168.1.1") {
+		t.Error("shell SSH host was lost")
+	}
+	if !contains(string(out), "user: jingdor") {
+		t.Error("shell SSH user was lost")
+	}
+
+	// web_search must stay.
+	if !contains(string(out), "web_search") {
+		t.Error("web_search was lost")
+	}
+
+	// New tool must be added with enabled:true.
+	if !contains(string(out), "new_tool") {
+		t.Error("new_tool was not added")
+	}
+}
+
 func contains(s, substr string) bool {
 	return len(s) > 0 && len(substr) > 0 && len(s) >= len(substr) && searchStr(s, substr)
 }

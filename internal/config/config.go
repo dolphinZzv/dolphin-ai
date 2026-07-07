@@ -443,30 +443,72 @@ func (c *Config) writeYAMLTools(data []byte, serverName string, tools []MCPToolE
 		}
 		found = true
 
-		// Build new tools sequence node, preserving Flow style for readability.
-		toolsNode := &yaml.Node{
-			Kind:    yaml.SequenceNode,
-			Tag:     "!!seq",
-			Content: make([]*yaml.Node, 0, len(tools)),
+		// Build a name→existing-node index from any already-configured tools.
+		// Existing entries keep all their fields (enabled, host, user, etc.).
+		type existingTool struct {
+			node          *yaml.Node // the full mapping node
+			enabled       bool       // cached for merge logic
 		}
+		existing := make(map[string]existingTool)
+		if toolsIdx > 0 {
+			for _, tn := range entry.Content[toolsIdx].Content {
+				if tn.Kind != yaml.MappingNode {
+					continue
+				}
+				var tname string
+				var enabled bool
+				for k := 0; k < len(tn.Content); k += 2 {
+					if tn.Content[k].Value == "name" {
+						tname = tn.Content[k+1].Value
+					}
+					if tn.Content[k].Value == "enabled" {
+						enabled = tn.Content[k+1].Value == "true"
+					}
+				}
+				if tname != "" {
+					existing[tname] = existingTool{node: tn, enabled: enabled}
+				}
+			}
+		}
+
+		// Build the merged tools list: keep existing entries as-is, add
+		// newly-discovered tools with enabled=true.
+		added := make(map[string]bool)
+		toolsNode := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 		for _, t := range tools {
-			toolsNode.Content = append(toolsNode.Content, &yaml.Node{
-				Kind: yaml.MappingNode,
-				Tag:  "!!map",
-				Content: []*yaml.Node{
-					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "name"},
-					{Kind: yaml.ScalarNode, Tag: "!!str", Value: t.Name},
-					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "enabled"},
-					{Kind: yaml.ScalarNode, Tag: "!!bool", Value: boolStr(t.Enabled)},
-				},
-			})
+			if e, ok := existing[t.Name]; ok {
+				toolsNode.Content = append(toolsNode.Content, e.node)
+				added[t.Name] = true
+				// If the new entry says disabled but existing says enabled
+				// (or vice versa), trust the existing config — the user
+				// may have edited it manually.
+				_ = e.enabled
+			} else {
+				toolsNode.Content = append(toolsNode.Content, &yaml.Node{
+					Kind: yaml.MappingNode,
+					Tag:  "!!map",
+					Content: []*yaml.Node{
+						{Kind: yaml.ScalarNode, Tag: "!!str", Value: "name"},
+						{Kind: yaml.ScalarNode, Tag: "!!str", Value: t.Name},
+						{Kind: yaml.ScalarNode, Tag: "!!str", Value: "enabled"},
+						{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"},
+					},
+				})
+			}
+		}
+
+		// Append any existing tools that are no longer returned by the
+		// server (stale entries). They stay in the config so the user can
+		// see them and manually clean up if desired.
+		for name, e := range existing {
+			if !added[name] {
+				toolsNode.Content = append(toolsNode.Content, e.node)
+			}
 		}
 
 		if toolsIdx > 0 {
-			// Replace existing tools node — preserve comments on the node.
 			entry.Content[toolsIdx] = toolsNode
 		} else {
-			// Append new tools key-value pair.
 			entry.Content = append(entry.Content,
 				&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "tools"},
 				toolsNode,
@@ -521,13 +563,39 @@ func (c *Config) writeJSONTools(data []byte, serverName string, tools []MCPToolE
 		if name, _ := entry["name"].(string); name != serverName {
 			continue
 		}
-		toolList := make([]map[string]any, 0, len(tools))
-		for _, t := range tools {
-			toolList = append(toolList, map[string]any{
-				"name":    t.Name,
-				"enabled": t.Enabled,
-			})
+
+		// Build name→existing-entry index to merge rather than replace.
+		existing := make(map[string]map[string]any)
+		if rawTools, ok := entry["tools"].([]any); ok {
+			for _, t := range rawTools {
+				if tm, ok := t.(map[string]any); ok {
+					if name, ok := tm["name"].(string); ok {
+						existing[name] = tm
+					}
+				}
+			}
 		}
+
+		// Build merged list: keep existing entries, add new ones.
+		added := make(map[string]bool)
+		toolList := make([]any, 0, len(tools)+len(existing))
+		for _, t := range tools {
+			if e, ok := existing[t.Name]; ok {
+				toolList = append(toolList, e)
+				added[t.Name] = true
+			} else {
+				toolList = append(toolList, map[string]any{
+					"name":    t.Name,
+					"enabled": true,
+				})
+			}
+		}
+		for name, e := range existing {
+			if !added[name] {
+				toolList = append(toolList, e)
+			}
+		}
+
 		entry["tools"] = toolList
 		servers[i] = entry
 		doc["mcp_servers"] = servers
