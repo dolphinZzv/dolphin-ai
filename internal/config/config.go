@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -396,42 +397,111 @@ func (c *Config) WriteMCPServerTools(serverName string, tools []MCPToolEntry) er
 }
 
 func (c *Config) writeYAMLTools(data []byte, serverName string, tools []MCPToolEntry) error {
-	var doc map[string]any
+	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return fmt.Errorf("config: parse yaml: %w", err)
 	}
-	servers, ok := doc["mcp_servers"].([]any)
-	if !ok {
-		return fmt.Errorf("config: mcp_servers is not a list")
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return fmt.Errorf("config: not a YAML document")
 	}
-	for i, s := range servers {
-		entry, ok := s.(map[string]any)
-		if !ok {
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return fmt.Errorf("config: root is not a mapping")
+	}
+
+	// Find mcp_servers key.
+	serversIdx := -1
+	for i := 0; i < len(root.Content); i += 2 {
+		if root.Content[i].Value == "mcp_servers" {
+			serversIdx = i + 1 // the value node
+			break
+		}
+	}
+	if serversIdx < 0 || root.Content[serversIdx].Kind != yaml.SequenceNode {
+		return fmt.Errorf("config: mcp_servers not found or not a sequence")
+	}
+	serversSeq := root.Content[serversIdx]
+
+	// Find the matching server entry.
+	found := false
+	for _, entry := range serversSeq.Content {
+		if entry.Kind != yaml.MappingNode {
 			continue
 		}
-		if name, _ := entry["name"].(string); name != serverName {
+		entryName := ""
+		var toolsIdx int
+		for j := 0; j < len(entry.Content); j += 2 {
+			if entry.Content[j].Value == "name" {
+				entryName = entry.Content[j+1].Value
+			}
+			if entry.Content[j].Value == "tools" {
+				toolsIdx = j + 1
+			}
+		}
+		if entryName != serverName {
 			continue
 		}
-		toolList := make([]map[string]any, 0, len(tools))
+		found = true
+
+		// Build new tools sequence node, preserving Flow style for readability.
+		toolsNode := &yaml.Node{
+			Kind:    yaml.SequenceNode,
+			Tag:     "!!seq",
+			Content: make([]*yaml.Node, 0, len(tools)),
+		}
 		for _, t := range tools {
-			toolList = append(toolList, map[string]any{
-				"name":    t.Name,
-				"enabled": t.Enabled,
+			toolsNode.Content = append(toolsNode.Content, &yaml.Node{
+				Kind: yaml.MappingNode,
+				Tag:  "!!map",
+				Content: []*yaml.Node{
+					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "name"},
+					{Kind: yaml.ScalarNode, Tag: "!!str", Value: t.Name},
+					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "enabled"},
+					{Kind: yaml.ScalarNode, Tag: "!!bool", Value: boolStr(t.Enabled)},
+				},
 			})
 		}
-		entry["tools"] = toolList
-		servers[i] = entry
-		doc["mcp_servers"] = servers
-		out, err := yaml.Marshal(doc)
-		if err != nil {
-			return fmt.Errorf("config: marshal yaml: %w", err)
+
+		if toolsIdx > 0 {
+			// Replace existing tools node — preserve comments on the node.
+			entry.Content[toolsIdx] = toolsNode
+		} else {
+			// Append new tools key-value pair.
+			entry.Content = append(entry.Content,
+				&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "tools"},
+				toolsNode,
+			)
 		}
-		if err := os.WriteFile(c.configPath, out, 0600); err != nil {
-			return fmt.Errorf("config: write %s: %w", c.configPath, err)
-		}
-		return nil
+		break
 	}
-	return fmt.Errorf("config: mcp_servers entry %q not found", serverName)
+	if !found {
+		return fmt.Errorf("config: mcp_servers entry %q not found", serverName)
+	}
+
+	// Marshal back preserving structure, comments, and style.
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(&doc); err != nil {
+		return fmt.Errorf("config: marshal yaml: %w", err)
+	}
+	enc.Close()
+
+	out := buf.Bytes()
+	// Strip the "---\n" document start marker that yaml.Node adds.
+	out = bytes.TrimPrefix(out, []byte("---\n"))
+
+	if err := os.WriteFile(c.configPath, out, 0600); err != nil {
+		return fmt.Errorf("config: write %s: %w", c.configPath, err)
+	}
+	return nil
+}
+
+func boolStr(b bool) string {
+	if b {
+		return "true"
+	}
+	return "false"
 }
 
 func (c *Config) writeJSONTools(data []byte, serverName string, tools []MCPToolEntry) error {

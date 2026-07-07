@@ -5,6 +5,52 @@ import (
 	"testing"
 )
 
+func TestWriteYAMLTools_PreservesComments(t *testing.T) {
+	in := []byte(`# Top-level comment
+mcp_servers:
+  # This is the chick server
+  - name: chick
+    url: http://example.com/mcp
+    headers:
+      Authorization: "Bearer xxx"
+  # builtin tools
+  - name: builtin
+    type: builtin
+    tools:
+      - name: shell
+        enabled: true
+`)
+
+	c := &Config{configFormat: "yaml", configPath: "/tmp/test_writemcp_comment.yaml"}
+	defer os.Remove(c.configPath)
+	os.WriteFile(c.configPath, in, 0600)
+
+	tools := []MCPToolEntry{
+		{Name: "chick_search", Enabled: true},
+		{Name: "chick_noisy", Enabled: false},
+	}
+	if err := c.WriteMCPServerTools("chick", tools); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := os.ReadFile(c.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("Output with comments:\n%s", string(out))
+
+	// Comments must survive.
+	if !contains(string(out), "Top-level comment") {
+		t.Error("top-level comment was stripped")
+	}
+	if !contains(string(out), "This is the chick server") {
+		t.Error("chick comment was stripped")
+	}
+	if !contains(string(out), "builtin tools") {
+		t.Error("builtin comment was stripped")
+	}
+}
+
 func TestWriteYAMLTools_Format(t *testing.T) {
 	in := []byte(`mcp_servers:
   - name: builtin
