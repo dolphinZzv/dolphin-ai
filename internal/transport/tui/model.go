@@ -1316,6 +1316,7 @@ func (m model) View() tea.View {
 		elapsed := time.Since(m.msgStartedAt).Round(time.Second)
 		rightParts = append(rightParts, lipgloss.NewStyle().
 			Foreground(lipgloss.Color("208")).
+			Inline(true).
 			Render(frame+" "+elapsed.String()))
 	}
 	if m.sessionID != "" {
@@ -1549,10 +1550,11 @@ func renderStatusBar(leftParts, rightParts []string, width int) string {
 // red; normal state uses a bright foreground so the numbers stay visible on
 // both light and dark terminal backgrounds.
 func limitColor(current, soft int64, text string) string {
+	s := lipgloss.NewStyle().Inline(true)
 	if soft > 0 && current >= soft {
-		return lipgloss.NewStyle().Foreground(lipgloss.Color("203")).Render(text)
+		return s.Foreground(lipgloss.Color("203")).Render(text)
 	}
-	return lipgloss.NewStyle().Foreground(lipgloss.Color("255")).Render(text)
+	return s.Foreground(lipgloss.Color("255")).Render(text)
 }
 
 // formatCount renders an integer with k/m/b/t suffixes for compact display
