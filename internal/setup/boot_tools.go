@@ -139,7 +139,7 @@ func loadMCPServers(cfg *config.Config, reg *tool.Registry, logger *zap.Logger) 
 
 			// If tools array has entries, whitelist mode.
 			if hasTools {
-				registerBuiltinTools(cfg, toolsPrefix, builtinHandlers, builtinDescs, builtinSchemas, reg, logger)
+				registerBuiltinTools(cfg, toolsPrefix, name, builtinHandlers, builtinDescs, builtinSchemas, reg, logger)
 				continue
 			}
 
@@ -325,11 +325,12 @@ func readShellDefaults(cfg *config.Config, prefix string) tool.ShellDefaults {
 // registerBuiltinTools registers builtin tools from a tools whitelist.
 // Only tools in the list are registered; SSH config is per-tool.
 func registerBuiltinTools(
-	cfg *config.Config, toolsPrefix string,
+	cfg *config.Config, toolsPrefix string, entryName string,
 	handlers map[string]tool.BuiltinHandler,
 	descs map[string]string, schemas map[string]json.RawMessage,
 	reg *tool.Registry, logger *zap.Logger,
 ) {
+	var disabledNames []string
 	for j := 0; ; j++ {
 		tp := toolsPrefix + "." + strconv.Itoa(j)
 		tname := cfg.GetString(tp + ".name")
@@ -337,6 +338,7 @@ func registerBuiltinTools(
 			break
 		}
 		if !cfg.GetBool(tp + ".enabled") {
+			disabledNames = append(disabledNames, tname)
 			continue
 		}
 		ssh := readShellDefaults(cfg, tp)
@@ -368,6 +370,9 @@ func registerBuiltinTools(
 		}
 		logger.Warn("unknown builtin tool", zap.String("name", tname))
 	}
+
+	// Record disabled tools so /mcp can show status.
+	reg.SetDisabledTools(entryName, disabledNames)
 }
 
 // readShellDefaultsFromServers scans mcp_servers for the named entry and

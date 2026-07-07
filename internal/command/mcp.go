@@ -17,6 +17,7 @@ type mcpManager interface {
 	List(ctx context.Context) ([]types.ToolDef, error)
 	ListBySource(ctx context.Context) (builtins []types.ToolDef, sources []tool.SourceWithTools, err error)
 	ListActiveSources(ctx context.Context) []tool.SourceInfo
+	DisabledTools() map[string][]string
 	DisableSource(name string) error
 	EnableSource(name string) error
 }
@@ -33,28 +34,42 @@ func RegisterMCP(r *Registry, mgr mcpManager) {
 			if err != nil {
 				return err
 			}
+			disabledBySource := mgr.DisabledTools()
+
 			total := len(builtins)
 			for _, s := range sources {
 				total += len(s.Tools)
 			}
-			if total == 0 {
+			disabledTotal := 0
+			for _, names := range disabledBySource {
+				disabledTotal += len(names)
+			}
+
+			if total == 0 && disabledTotal == 0 {
 				cmd.Println(i18n.T("command.mcp_none"))
 				return nil
 			}
 
 			isMarkdown := RenderModeFrom(cmd) == "markdown"
 
-			renderGroup := func(name string, count int, tools []types.ToolDef) {
+			renderGroup := func(name string, tools []types.ToolDef, disabledNames []string) {
+				count := len(tools) + len(disabledNames)
 				if isMarkdown {
 					cmd.Printf("### %s (%d)\n\n", name, count)
 					for _, t := range tools {
 						cmd.Printf("- **%s**: %s\n", t.Name, t.Description)
+					}
+					for _, n := range disabledNames {
+						cmd.Printf("- ~~**%s**~~ (%s)\n", n, i18n.T("command.mcp_disabled"))
 					}
 					cmd.Println()
 				} else {
 					cmd.Printf("\n  [%s] (%d)\n", name, count)
 					for _, t := range tools {
 						cmd.Printf("  %s — %s\n", t.Name, t.Description)
+					}
+					for _, n := range disabledNames {
+						cmd.Printf("  %s (%s)\n", n, i18n.T("command.mcp_disabled"))
 					}
 				}
 			}
@@ -66,16 +81,24 @@ func RegisterMCP(r *Registry, mgr mcpManager) {
 			}
 
 			// Builtin tools group.
-			if len(builtins) > 0 {
-				renderGroup("builtin", len(builtins), builtins)
+			if len(builtins) > 0 || len(disabledBySource["builtin"]) > 0 {
+				renderGroup("builtin", builtins, disabledBySource["builtin"])
 			}
 
 			// External source groups.
 			sort.Slice(sources, func(i, j int) bool {
 				return sources[i].Name < sources[j].Name
 			})
+			seen := make(map[string]bool)
 			for _, src := range sources {
-				renderGroup(src.Name, len(src.Tools), src.Tools)
+				seen[src.Name] = true
+				renderGroup(src.Name, src.Tools, disabledBySource[src.Name])
+			}
+			// Show sources that have only disabled tools (not in sources list).
+			for srcName, disabledNames := range disabledBySource {
+				if !seen[srcName] && len(disabledNames) > 0 {
+					renderGroup(srcName, nil, disabledNames)
+				}
 			}
 
 			// Show source status.

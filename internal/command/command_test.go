@@ -980,8 +980,9 @@ func (m *mockSchedLister) List() []*scheduler.Task {
 }
 
 type mockMCPSource struct {
-	defs    []types.ToolDef
-	sources []tool.SourceInfo
+	defs          []types.ToolDef
+	sources       []tool.SourceInfo
+	disabledTools map[string][]string
 }
 
 func (m *mockMCPSource) List(_ context.Context) ([]types.ToolDef, error) {
@@ -1018,6 +1019,10 @@ func (m *mockMCPSource) ListBySource(_ context.Context) ([]types.ToolDef, []tool
 		srcs = append(srcs, tool.SourceWithTools{Name: s.Name})
 	}
 	return m.defs, srcs, nil
+}
+
+func (m *mockMCPSource) DisabledTools() map[string][]string {
+	return m.disabledTools
 }
 
 type mockLister struct {

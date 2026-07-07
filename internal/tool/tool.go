@@ -40,15 +40,42 @@ type SourceInfo struct {
 
 // Registry aggregates multiple tool sources including builtins and MCP clients.
 type Registry struct {
-	mu       sync.RWMutex
-	builtins map[string]builtinTool
-	sources  []SourceInfo
+	mu               sync.RWMutex
+	builtins         map[string]builtinTool
+	sources          []SourceInfo
+	disabledTools    map[string][]string // source name → disabled tool names
 }
 
 func NewRegistry() *Registry {
 	return &Registry{
-		builtins: make(map[string]builtinTool),
+		builtins:      make(map[string]builtinTool),
+		disabledTools: make(map[string][]string),
 	}
+}
+
+// SetDisabledTools records which tools are configured but disabled for a
+// given source name (e.g. "builtin"). These tools are NOT registered and
+// will not appear in List(). Callers use this to report disabled tools to
+// users (e.g. via `/mcp`).
+func (r *Registry) SetDisabledTools(sourceName string, names []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(names) == 0 {
+		delete(r.disabledTools, sourceName)
+	} else {
+		r.disabledTools[sourceName] = append([]string{}, names...)
+	}
+}
+
+// DisabledTools returns a copy of the disabled-tool map.
+func (r *Registry) DisabledTools() map[string][]string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make(map[string][]string, len(r.disabledTools))
+	for k, v := range r.disabledTools {
+		out[k] = append([]string{}, v...)
+	}
+	return out
 }
 
 // SuggestResponder is called by the suggest tool handler to get user feedback.
